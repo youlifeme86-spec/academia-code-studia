@@ -252,7 +252,7 @@ table.hof tr.me td{color:#FBBF24}
 <div class="ov" id="storyOv" hidden>
   <div class="card">
     <h2>시즌 1 · 포커스 코드</h2>
-    <p class="note">공부 기록이 다음 스토리를 여는 열쇠입니다. 한 달 동안 과목 보스 → 시험 기간 대규모 레이드 → 학기 말 히든 보스 순서로 이어집니다.</p>
+    <p class="note">아카데미아 1년 일정(3월~2월)을 따라 매달 한 편씩 열립니다. 월간 과목 보스 → 시험·방학 스페셜 레이드 → 2월 1년 히든 보스. 공부 기록이 다음 에피소드를 여는 열쇠입니다.</p>
     <div id="epList"></div>
     <div class="row"><button class="btn" type="button" id="stClose">닫기</button></div>
   </div>
@@ -389,10 +389,18 @@ const BOSSES={
   sci:{m:{n:'[SCI] 옴의 법칙 볼트 타이탄',c:'전압·전류·저항 V=IR',g:'저항 실드를 낮춰야 데미지가 관통',glyph:'V=IR'},h:{n:'[SCI] 산화·환원 일렉트론 리퍼',c:'전자의 이동·산화수',g:'아군 버프를 빼앗아 자기 실드로 바꾼다',glyph:'e⁻'}}};
 const bossOf=k=>BOSSES[k][high()?'h':'m'];
 const STORY=[
-  {no:'EP 01',t:'침식된 3교시',s:'깨어나는 포커스 코드 · 수학 보스',key:'math'},
-  {no:'EP 02',t:'D-7, 무너지는 암기 성벽',s:'반 전체가 함께하는 첫 협동 레이드',lockMsg:'EP 01을 클리어하면 열립니다'},
-  {no:'EP 03',t:'시계탑의 침공',s:'중간고사 레이드 · 전교생 대규모 침공',lockMsg:'시험 기간(D-14)에 열립니다'},
-  {no:'EP 04',t:'방과 후의 그림자',s:'학기 말 히든 보스',lockMsg:'학기 말에 열립니다'}];
+  {no:'EP 01',m:'3월',t:'침식된 3교시',s:'깨어나는 포커스 코드 · [MATH] 판별식 포물선 코어 · 학력평가 정찰 레이드',key:'math',lockMsg:'3월에 열립니다 · 깨어나는 포커스 코드 · [MATH] 판별식 포물선 코어 · 학력평가 정찰 레이드'},
+  {no:'EP 02',m:'4월',t:'D-7, 무너지는 암기 성벽',s:'[KOR] 음운변동 시프터 · 중간고사 레이드: 망각의 성벽 크로노스',lockMsg:'4월에 열립니다 · [KOR] 음운변동 시프터 · 중간고사 레이드: 망각의 성벽 크로노스'},
+  {no:'EP 03',m:'5월',t:'마감의 스펙터',s:'[ENG] 수동태 미러 센티넬 · 수행평가 타임어택',lockMsg:'5월에 열립니다 · [ENG] 수동태 미러 센티넬 · 수행평가 타임어택'},
+  {no:'EP 04',m:'6월',t:'통합 코어 경보',s:'[SCI] 옴의 법칙 볼트 타이탄 · 6월 모의평가 통합 코어',lockMsg:'6월에 열립니다 · [SCI] 옴의 법칙 볼트 타이탄 · 6월 모의평가 통합 코어'},
+  {no:'EP 05',m:'7월',t:'적도의 솔라리스',s:'[SOC] 삼권분립 트라이어드 · 1학기 기말고사 레이드',lockMsg:'7월에 열립니다 · [SOC] 삼권분립 트라이어드 · 1학기 기말고사 레이드'},
+  {no:'EP 06',m:'8월',t:'딥 포커스 아레나',s:'[HIS] 삼국정립 철기 워로드 · 여름방학 특훈 레이드',lockMsg:'8월에 열립니다 · [HIS] 삼국정립 철기 워로드 · 여름방학 특훈 레이드'},
+  {no:'EP 07',m:'9월',t:'새 학기의 균열',s:'[MATH] 피타고라스 센티넬 · 9월 모의평가 심층 레이드',lockMsg:'9월에 열립니다 · [MATH] 피타고라스 센티넬 · 9월 모의평가 심층 레이드'},
+  {no:'EP 08',m:'10월',t:'황혼의 침식자 에클립스',s:'[KOR] 반어·역설 미라지 · 2학기 중간고사 레이드',lockMsg:'10월에 열립니다 · [KOR] 반어·역설 미라지 · 2학기 중간고사 레이드'},
+  {no:'EP 09',m:'11월',t:'전국연합 경보',s:'[ENG] 빈칸추론 보이드 워커 · 11월 모의고사 레이드',lockMsg:'11월에 열립니다 · [ENG] 빈칸추론 보이드 워커 · 11월 모의고사 레이드'},
+  {no:'EP 10',m:'12월',t:'절대영도 프로스트 코어',s:'[SCI] 유전자 변이 키메라 · 2학기 기말고사 레이드',lockMsg:'12월에 열립니다 · [SCI] 유전자 변이 키메라 · 2학기 기말고사 레이드'},
+  {no:'EP 11',m:'1월',t:'윈터 부트캠프',s:'[SOC/HIS] 경국대전 가디언 · 겨울방학 부트캠프',lockMsg:'1월에 열립니다 · [SOC/HIS] 경국대전 가디언 · 겨울방학 부트캠프'},
+  {no:'EP 12',m:'2월',t:'꿈의 문수문장 아포피스',s:'1년 히든 보스 · 3월~2월 누적 데미지 전량 개방',lockMsg:'2월에 열립니다 · 1년 히든 보스 · 3월~2월 누적 데미지 전량 개방'}];
 const EP1_IN=[
   ['sys','[SYSTEM 23:58:14] 동기화율 12% — 경고. 인지 침식 지수 임계치 돌파'],
   ['narr','시험 D-14. 엄지손가락이 화면을 밀어 올릴 때마다, 세상은 15초 단위로 잘게 부서졌다.'],
@@ -808,7 +816,7 @@ function renderRoster(){const a=AGENTS.find(x=>x.id===rSel),D2=$('#rDet');D2.inn
 $('#rClose').onclick=()=>{$('#rosterOv').hidden=true;};
 /* ---------- story ---------- */
 function renderEps(){const L=$('#epList');L.innerHTML='';STORY.forEach((e,i)=>{const open=i===0||(i===1&&S.story.ep1&&false);const b=el('button','ep'+(open?'':' lock'));b.type='button';
-  b.appendChild(el('span','no',e.no));const t=el('span');t.appendChild(el('b',null,e.t));t.appendChild(el('small',null,open?e.s:(i===1&&S.story.ep1?'다음 업데이트에서 이어집니다':e.lockMsg)));b.appendChild(t);
+  const no=el('span','no',e.no);no.appendChild(document.createElement('br'));no.appendChild(document.createTextNode(e.m));b.appendChild(no);const t=el('span');t.appendChild(el('b',null,e.t));t.appendChild(el('small',null,open?e.s:e.lockMsg));b.appendChild(t);
   b.appendChild(el('span','cl',i===0&&S.story.ep1?'CLEAR':open?'▶':'🔒'));if(open)b.onclick=()=>{$('#storyOv').hidden=true;playVN(EP1_IN,'EPISODE 01 · 침식된 3교시',()=>enterDungeon('math',{story:true}));};L.appendChild(b);});
   $('#lbStory').textContent=S.story.ep1?'EP 01 CLEAR':'EP 01';}
 $('#stClose').onclick=()=>{$('#storyOv').hidden=true;};
