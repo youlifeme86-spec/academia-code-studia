@@ -838,9 +838,10 @@ function lobbyChars(){const k=Math.max(1.3,Math.min(2.3,Math.min(W,H)/300)),me=S
 /* ---------- roster ---------- */
 let rSel='hsy';
 function charCanvas(a,w,h,sc,yy){const cv=document.createElement('canvas');cv.width=w;cv.height=h;drawChar(cv.getContext('2d'),w/2,yy,sc,a,1,0);return cv;}
+let _hsyP=null;function hsyPort(){if(!_hsyP)_hsyP=charCanvas(AGENTS[0],300,450,4.6,400).toDataURL();return _hsyP;}
 function openRoster(){renderRoster();$('#rosterOv').hidden=false;}
 function renderRoster(){const a=AGENTS.find(x=>x.id===rSel),D2=$('#rDet');D2.innerHTML='';
-  const art=el('div','rart');if(a.art&&!a.lock){const im=new Image();im.src=ART[a.art];im.className='full';im.alt=a.name+' 일러스트';art.appendChild(im);const dr=new Image();dr.src=ART.drone;dr.className='dr';dr.alt='';art.appendChild(dr);}else{const cv=charCanvas(a,300,450,4.6,400);if(a.lock)cv.style.filter='brightness(.25)';art.appendChild(cv);}
+  const art=el('div','rart');if(a.useArt&&!a.lock){const im=new Image();im.src=ART[a.art];im.className='full';im.alt=a.name+' 일러스트';art.appendChild(im);const dr=new Image();dr.src=ART.drone;dr.className='dr';dr.alt='';art.appendChild(dr);}else{const cv=charCanvas(a,300,450,4.6,400);if(a.lock)cv.style.filter='brightness(.25)';art.appendChild(cv);}
   D2.appendChild(art);const inf=el('div','rinfo');inf.appendChild(el('h3',null,a.lock?'???':a.name));
   inf.appendChild(el('div','tg',ROLES[a.role].name+' · '+ROLES[a.role].pos+' · Lv.'+a.lv));
   [['공격',0],['방어',1],['지원',2]].forEach(([n,i])=>{const r=el('div','st');r.appendChild(el('span',null,n));const bar=el('i');const f=el('b');f.style.width=a.st[i]+'%';bar.appendChild(f);r.appendChild(bar);r.appendChild(el('span',null,String(a.st[i])));inf.appendChild(r);});
@@ -864,7 +865,7 @@ function playVN(lines,ep,done){VN.lines=lines;VN.i=0;VN.done=done;$('#vnEp').tex
 function showVN(){const [w,t]=VN.lines[VN.i];const nm=$('#vnName'),tx=$('#vnText'),pt=$('#vnPort');
   nm.className='vname '+w;nm.textContent=w==='me'?(S.profile?S.profile.name:'신입'):VNAME[w];tx.className='vtext '+(w==='sys'?'sys':w==='narr'?'narr':'');
   tx.textContent=t.replace('@BOSS','「'+bossOf('math').n.replace(/^\[\w+\] /,'')+'」');
-  const showArt=w==='hsy'||(VN.lines.slice(0,VN.i).some(l=>l[0]==='hsy')&&w!=='narr'&&w!=='sys');pt.hidden=!showArt;if(showArt)pt.src=ART.hsy;pt.style.opacity=w==='hsy'?1:.45;
+  const showArt=w==='hsy'||(VN.lines.slice(0,VN.i).some(l=>l[0]==='hsy')&&w!=='narr'&&w!=='sys');pt.hidden=!showArt;if(showArt)pt.src=hsyPort();pt.style.opacity=w==='hsy'?1:.45;
   if(w==='sys'){$('#vn').classList.remove('glitch');void $('#vn').offsetWidth;$('#vn').classList.add('glitch');sfx('hit');}}
 function nextVN(){VN.i++;if(VN.i>=VN.lines.length){$('#vn').hidden=true;const f=VN.done;VN.done=null;f&&f();return;}showVN();}
 $('#vnBox').addEventListener('click',nextVN);$('#vnPort').addEventListener('click',nextVN);
