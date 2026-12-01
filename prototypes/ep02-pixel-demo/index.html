@@ -457,7 +457,7 @@
           <button id="skillBtn2" onclick="executeSquadSkill(2)"
             class="btn-tac p-3 rounded-xl bg-gradient-to-b from-cyan-600 to-cyan-700 border border-cyan-300/60 text-left shadow-md disabled:opacity-40 disabled:cursor-not-allowed">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-black text-white">📡 2. 차민재 · 오퍼레이터</span>
+              <span class="text-xs font-black text-white">📡 2. 차이안 · 오퍼레이터</span>
               <span id="skStatus2" class="text-[10px] font-black text-cyan-200">READY</span>
             </div>
             <div class="text-[11px] font-bold text-cyan-100 mt-0.5">떼창 시너지 (팀 화력 +20%)</div>
@@ -1087,7 +1087,7 @@
         </svg>`;
       }
       if (memberId === 'minjae') {
-        // 차민재 (오퍼레이터, 에너지 앰프 + 시너지 헤드기어)
+        // 차이안 (오퍼레이터, 에너지 앰프 + 시너지 헤드기어)
         return `<svg viewBox="0 0 120 120" class="w-full h-full" fill="none">
           <rect width="120" height="120" fill="#101935"/>
           <path d="M18 120 C24 90, 38 82, 60 82 C82 82, 96 90, 102 120 Z" fill="#2563EB"/>
@@ -1148,7 +1148,7 @@
       },
       {
         scene: 'SCENE 1/4 · D-7 침공 경보',
-        speaker: '차민재', role: '오퍼레이터 · 서포터', holo: false,
+        speaker: '차이안', role: '오퍼레이터 · 서포터', holo: false,
         text: '야, 도윤아! 혼자 다 막으려 하지 마! 나 혼자 공부할 땐 10분도 못 버티는데, 너네랑 같이 있으면 2시간도 뛴다고! 빨리 신호 줘!'
       },
       {
@@ -1206,7 +1206,7 @@
         SFX.synergy();
         document.getElementById('raidSkillDeck').classList.remove('hidden');
         document.getElementById('raidAdvanceHint').classList.add('hidden');
-        renderRaidUI('4인 스쿼드 싱크 완료! 1번(강도윤) → 2번(차민재) → 3번(한서윤) → 4번(오버드라이브) 순서로 연계해 크로노스를 격파하세요!');
+        renderRaidUI('4인 스쿼드 싱크 완료! 1번(강도윤) → 2번(차이안) → 3번(한서윤) → 4번(오버드라이브) 순서로 연계해 크로노스를 격파하세요!');
       } else {
         renderRaidUI();
       }
@@ -1242,7 +1242,7 @@
       // Render 4 Squad Cards
       const squadList = [
         { id: 'doyoon', name: '강도윤', role: '가디언', badge: 'bg-emerald-600', status: RAID.shieldRestored ? '🛡️ 방벽 복구 완료' : '⚠️ 방패 균열', flag: RAID.shieldRestored, active: RAID.skillsUsed.has(1) },
-        { id: 'minjae', name: '차민재', role: '오퍼레이터', badge: 'bg-cyan-600', status: RAID.synergyOn ? '📡 시너지 +20% ON' : '대기 중', flag: RAID.synergyOn, active: RAID.skillsUsed.has(2) },
+        { id: 'minjae', name: '차이안', role: '오퍼레이터', badge: 'bg-cyan-600', status: RAID.synergyOn ? '📡 시너지 +20% ON' : '대기 중', flag: RAID.synergyOn, active: RAID.skillsUsed.has(2) },
         { id: 'seoyoon', name: '한서윤', role: '애널리스트', badge: 'bg-blue-600', status: RAID.armorBroken ? '🎯 장갑 파괴 완료' : '약점 분석 중', flag: RAID.armorBroken, active: RAID.skillsUsed.has(3) },
         { id: 'protag', name: '주인공', role: '스트라이커', badge: 'bg-indigo-600', status: RAID.skillsUsed.size >= 3 ? '⚡ 오버드라이브 준비!' : '화력 충전 중', flag: RAID.overdriveDone, active: RAID.skillsUsed.has(4) },
       ];
@@ -1337,7 +1337,7 @@
         RAID.kronosHp = Math.max(0, RAID.kronosHp - 1500);
         triggerRaidShake();
         spawnRaidDmg('-1,500', '🛡️ 가디언 방벽 복구 · 반격 차단!', 'text-emerald-300');
-        renderRaidUI('강도윤: "다시 세웠어! 크로노스의 반격은 내가 막는다, 민재야 시너지 열어!"');
+        renderRaidUI('강도윤: "다시 세웠어! 크로노스의 반격은 내가 막는다, 이안아 시너지 열어!"');
         setTimeout(() => { RAID.busy = false; updateSkillButtons(); }, 650);
       } else if (num === 2) {
         SFX.synergy();
@@ -1345,7 +1345,7 @@
         RAID.kronosHp = Math.max(0, RAID.kronosHp - 1800);
         triggerRaidShake();
         spawnRaidDmg('-1,800', '📡 떼창 시너지 ON · 팀 전체 화력 +20%!', 'text-cyan-300');
-        renderRaidUI('차민재: "오늘 다 같이 공부 체크 들어간다! 4인 스쿼드 시너지 연결 완료!"');
+        renderRaidUI('차이안: "오늘 다 같이 공부 체크 들어간다! 4인 스쿼드 시너지 연결 완료!"');
         setTimeout(() => { RAID.busy = false; updateSkillButtons(); }, 650);
       } else if (num === 3) {
         SFX.armorBreak();
@@ -1625,7 +1625,7 @@ window.PX_ASSETS={
   }
   function renderStage() {
     const st = ensureStage();
-    const order = [['doyoon', '강도윤'], ['minjae', '차민재'], ['seoyoon', '한서윤'], ['protag', '주인공']];
+    const order = [['doyoon', '강도윤'], ['minjae', '차이안'], ['seoyoon', '한서윤'], ['protag', '주인공']];
     const petKey = PX.partnerLv >= 3 ? 'pet_mecha3' : 'pet_mecha2';
     st.innerHTML = `
       <div class="absolute inset-0" style="background-image:linear-gradient(to top, rgba(11,17,32,0.2), rgba(11,17,32,0.75)), url(${A.s_plaza});background-size:cover;background-position:center bottom;image-rendering:pixelated"></div>
@@ -1648,7 +1648,7 @@ window.PX_ASSETS={
   }
 
   // ---------- 5) 대화창 초상화 ----------
-  const SPEAKER = { '강도윤': 'p_doyoon', '차민재': 'p_minjae', '마스터': 'p_master', '한서윤': 'p_seoyoon', '주인공': 'p_protagM', '전술 상황판': 'p_master' };
+  const SPEAKER = { '강도윤': 'p_doyoon', '차이안': 'p_minjae', '마스터': 'p_master', '한서윤': 'p_seoyoon', '주인공': 'p_protagM', '전술 상황판': 'p_master' };
   function speakerPortrait() {
     const nameEl = document.getElementById('raidSpeakerName');
     if (!nameEl) return;
