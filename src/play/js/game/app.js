@@ -3,13 +3,15 @@
 import { BALANCE, clampGoal } from '../core/balance.js';
 import { SUBJECT_COUNT, subjectName, zeroSubjects } from '../core/subjects.js';
 import * as Ledger from '../core/ledger.js';
-import { newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName, countOf, addMat, canCraft, craft, gearScore, canUnlockNext, formatMinutes, engravingOf } from '../core/gear.js';
+import { newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName, countOf, addMat, canCraft, craft, gearScore, canUnlockNext, formatMinutes, engravingOf, equip } from '../core/gear.js';
+import { playerStats, wornSlotOf } from '../core/stats.js';
+import { sheets, frameRect } from './sprites.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { perkName } from '../core/perks.js';
 import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, selfNeedsAccept, selfTitle, completeByTimer, canAddSelf } from '../core/dailyQuests.js';
 import { WEEKLY_BOSS, bossForRegion } from '../core/bosses.js';
-import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss } from '../core/gradeCave.js';
-import { newAttendance, canOpenGift, openGift, achievements, studyFeedback } from '../core/lab.js';
+import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss, sumBonus } from '../core/gradeCave.js';
+import { newAttendance, canOpenGift, openGift, achievements, titlesOf, studyFeedback } from '../core/lab.js';
 import { NOTICES, UPDATES, PETS, DUNGEON_GUIDE, SAMPLE_FRIENDS } from './content.js';
 import * as Art from './art.js';
 import { StudyAudio } from './audio.js';
@@ -40,6 +42,7 @@ function freshSave() {
     dungeonBroken: [], lastDay: '', lastWeek: -1, dayOffset: 0, exploreRegion: 1,
     masterLog: [], questState: MASTER_QUESTS.map(() => 0), selfQuests: [], expeditions: 0, inHouse: false, place: 'room',
     attendance: newAttendance(), exams: [], caveCleared: {}, trophies: [], treasures: [], messages: [], resetsToday: 0,
+    title: '', worn: { wing: -1, charm: -1 }, // 칭호 id and worn cave treasures (indexes into treasures)
     timer: { state: 'idle', subject: 2, minutes: 60, elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: 0, finishGauge: 0 },
   };
 }
@@ -410,10 +413,9 @@ export class AcademiaApp {
         break;
       }
       case 4: {
-        const me = { name: '나', week: this.#weekMinutes(), streak: D.attendance.streak, me: true };
+        const me = { name: this.titleName() ? `[${this.titleName()}] 나` : '나', week: this.#weekMinutes(), streak: D.attendance.streak, me: true };
         const rows = [...SAMPLE_FRIENDS, me].sort((a, b) => b.week - a.week);
-        const ach = achievements({ totalMinutes: this.#weekMinutes(), crafted: D.loadout.owned.length, expeditions: D.expeditions, weeklyBossWeek: D.progress.weeklyBossWeek,
-          unlockedRegion: D.progress.unlockedRegion, caveCleared: Object.keys(D.caveCleared).length, trophies: D.trophies.length, attendanceTotal: D.attendance.total });
+        const ach = this.#achs();
         body = `<h3>친구 랭킹 <small class="info">누적 공부 시간</small></h3>
           <ol class="rank">${rows.map((r) => `<li class="${r.me ? 'me' : ''}"><b>${esc(r.name)}</b> <span>${formatMinutes(r.week)}</span> <small class="dim">연속 ${r.streak}일</small></li>`).join('')}</ol>
           <p class="dim small">지금 친구들은 예시예요. 선생님 서버를 연결하면 같은 반 친구들로 바뀌어요.</p>
@@ -568,13 +570,22 @@ export class AcademiaApp {
     const D = this.data;
     const tro = D.trophies.map((t, i) => ({ key: 'tro:' + i, icon: 'trophy', info: { icon: 'trophy', title: '성적 상승 트로피', sub: t.title, desc: `지난 시험보다 ${CAVE.riseNeed}점 이상 올라서 받은 트로피.`, lines: [['받은 날', t.day, 'v']] } }));
     const tre = D.treasures.map((t, i) => { const info = this.#treasureInfo(t); return { key: 'trt:' + i, icon: info.icon, tier: TIER_KEY[t.grade], info }; });
-    return `<div class="parch-panel"><h3>성적 상승 트로피 <small>지난 시험보다 ${CAVE.riseNeed}점 이상 오르고 준레어 던전을 깨면 받아요</small></h3>
+    const ach = this.#achs(), titles = ach.map((a) => {
+      const on = D.title === a.id;
+      return `<button class="title-chip ${a.done ? '' : 'locked'} ${on ? 'on' : ''}" data-act="title" data-v="${a.id}"><img src="${this.#iconUrl(a.done ? 'emblem' : 'unknown')}" alt=""><span><b>${esc(a.done ? a.title : '???')}</b><small>${esc(a.done ? (on ? '달고 있어요' : a.name) : a.desc)}</small></span></button>`;
+    }).join('');
+    return `<div class="parch-panel"><h3>${this.#hicon('emblem')}칭호 <small>${titlesOf(ach).length}/${ach.length} · 눌러서 달기 · 이름 앞에 붙어요</small></h3>
+      <div class="titles">${titles}</div>
+      <h3>${this.#hicon('trophy')}성적 상승 트로피 <small>지난 시험보다 ${CAVE.riseNeed}점 이상 오르고 준레어 던전을 깨면 받아요</small></h3>
       ${this.#slots(tro, '아직 없어요. 장식장이 비어 있어요.')}
-      <h3>시험의 동굴 보물 <small>점수가 새겨진 레어 아이템</small></h3>
+      <h3>${this.#hicon('wing:legend')}시험의 동굴 보물 <small>점수가 새겨진 레어 아이템 · 작업대 장비창에서 장착해요</small></h3>
       ${this.#slots(tre, '아직 없어요. 시험이 끝나고 선생님이 점수를 인증하면 마을 왼쪽 위 동굴이 열려요.')}</div>`;
   }
 
   // ---------- icon grids: bag, 도감, skills ----------
+
+  /** Small icon in front of a heading. */
+  #hicon(id) { return `<img class="hicon" src="${this.#iconUrl(id)}" alt="">`; }
 
   #iconUrl(id) { return ((this.iconUrls ??= {})[id] ??= Art.icon(id).img.toDataURL()); }
 
@@ -622,11 +633,12 @@ export class AcademiaApp {
       const it = findItem(g.id);
       return { key: `gear:${i}`, icon: g.id, on: eqIds.has(g.id), info: this.#gearInfo(it, [['장착', eqIds.has(g.id) ? '장착 중' : '가방', eqIds.has(g.id) ? 'ok' : 'v'], ...(g.madeOn ? [['만든 날', g.madeOn, 'v']] : []), ['새겨진 기록', g.engraving, 'eng']]) };
     });
-    const tre = D.treasures.map((t, i) => ({ key: 'tre:' + i, icon: '', tier: TIER_KEY[t.grade], info: this.#treasureInfo(t) })).map((x) => ({ ...x, icon: x.info.icon }));
+    const wornIdx = new Set(Object.values(D.worn ?? {}));
+    const tre = D.treasures.map((t, i) => ({ key: 'tre:' + i, icon: '', on: wornIdx.has(i), tier: TIER_KEY[t.grade], info: this.#treasureInfo(t) })).map((x) => ({ ...x, icon: x.info.icon }));
     const study = L.totalBySubject.map((m, i) => (m > 0 ? `<li>${subjectName(i)} ${formatMinutes(m)}</li>` : '')).join('');
-    return `<div class="parch-panel"><h3>재료</h3>${this.#slots(mats, '아직 재료가 없어요. 공부해서 게이지를 채우고 탐험을 떠나요.')}
-      <h3>장비 <small>초록 테두리 = 장착 중</small></h3>${this.#slots(gear)}
-      <h3>보물</h3>${this.#slots(tre, '시험의 동굴에서 얻은 보물이 여기에 들어와요.')}</div>
+    return `<div class="parch-panel"><h3>${this.#hicon('copper')}재료</h3>${this.#slots(mats, '아직 재료가 없어요. 공부해서 게이지를 채우고 탐험을 떠나요.')}
+      <h3>${this.#hicon('copper_blade')}장비 <small>초록 테두리 = 장착 중</small></h3>${this.#slots(gear)}
+      <h3>${this.#hicon('wing:legend')}보물</h3>${this.#slots(tre, '시험의 동굴에서 얻은 보물이 여기에 들어와요.')}</div>
       <h3>지금까지 공부한 시간</h3>${study ? `<ul class="plain">${study}</ul>` : '<p class="dim">아직 없어요.</p>'}
       <p class="dim">탐험 ${D.expeditions}회</p>`;
   }
@@ -666,22 +678,114 @@ export class AcademiaApp {
     return `${nav}<div class="parch-panel"><h3>${tabs[sub]} 도감 ${count ? `<small>${count}</small>` : ''}</h3>${body}</div>`;
   }
   #workbenchTab() {
-    const lo = this.data.loadout, score = gearScore(lo, this.balance);
-    const eq = SLOT_NAMES.map((n, s) => {
-      const d = findItem(lo.equipped[s]), eng = engravingOf(lo, lo.equipped[s]);
-      return `<li>${n}: <b>${esc(d.name)}</b> (${d.tier}등급) ${eng ? `<small class="eng">${esc(eng)}</small>` : ''}</li>`;
-    }).join('');
+    const lo = this.data.loadout;
     const recipes = RECIPES.map((r, i) => {
-      const parts = r.inputs.map(([id, n]) => { const have = countOf(lo, id); return `<span class="${have >= n ? '' : 'bad'}">${materialName(id)} ${have}/${n}</span>`; }).join(' · ');
-      return `<div class="rowline"><div><b>${esc(r.output.name)}</b> <small>(${SLOT_NAMES[r.output.slot]} ${r.output.tier}등급)</small><br><small>${parts} &nbsp; <span class="info">${esc(r.output.desc)}</span></small></div>
+      const parts = r.inputs.map(([id, n]) => { const have = countOf(lo, id); return `<span class="mat ${have >= n ? '' : 'bad'}"><img src="${this.#iconUrl(id)}" alt="">${materialName(id)} ${have}/${n}</span>`; }).join('');
+      const owned = lo.owned.some((g) => g.id === r.output.id);
+      return `<div class="recipe"><button class="slot tier-b-${['', 'rare', 'epic', 'legend'][r.output.tier] ?? ''} ${owned ? 'on' : ''}" data-act="info" data-v="rc:${i}"><img src="${this.#iconUrl(r.output.id)}" alt=""></button>
+        <div class="rbody"><b>${esc(r.output.name)}</b> <small>${SLOT_NAMES[r.output.slot]} · ${r.output.tier}등급${owned ? ' · 가지고 있어요' : ''}</small><div class="mats">${parts}</div><small class="info">${esc(r.output.desc)}</small></div>
         <button class="primary" data-act="craft" data-v="${i}" ${canCraft(lo, r) ? '' : 'disabled'}>만들기</button></div>`;
     }).join('');
-    return `<h3>장착 중인 메인 장비 <small class="info">공격템 + 방어템 + 펫템 평균이 지역 해금 기준이에요</small></h3>
-      <ul class="plain">${eq}</ul><p class="score">장비 점수 <b>${score.toFixed(2)}</b></p>
-      <p class="info small">다음 지역을 여는 조건은 마을 위쪽 던전 길에서 확인해요.</p>
-      <h3>제작</h3>${recipes}`;
+    this.info ??= {};
+    RECIPES.forEach((r, i) => { this.info['rc:' + i] = this.#gearInfo(r.output, [['재료', r.inputs.map(([id, n]) => `${materialName(id)} ${n}`).join(', '), 'v']]); });
+    return `<h3>${this.#hicon('copper_blade')}장착 중인 메인 장비 <small class="info">칸을 누르면 바꿀 수 있어요 · 공격템 + 방어템 + 펫템 평균이 지역 해금 기준</small></h3>
+      ${this.#equipWindow()}
+      <h3>${this.#hicon('anvil')}제작</h3><div class="parch-panel recipes">${recipes}</div>`;
   }
 
+  /** Bonus from worn cave treasures (used by the world and the equipment window). */
+  equipBonus() {
+    const D = this.data, w = D.worn ?? {};
+    return sumBonus([w.wing, w.charm].map((i) => D.treasures[i]).filter(Boolean));
+  }
+
+  /** Name of the worn 칭호 ('' when none). */
+  titleName() { const a = this.#achs().find((x) => x.id === this.data.title && x.done); return a ? a.title : ''; }
+
+  #achs() {
+    const D = this.data;
+    return achievements({ totalMinutes: D.ledger.totalBySubject.reduce((a, b) => a + b, 0), crafted: D.loadout.owned.length, expeditions: D.expeditions, weeklyBossWeek: D.progress.weeklyBossWeek,
+      unlockedRegion: D.progress.unlockedRegion, caveCleared: Object.keys(D.caveCleared).length, trophies: D.trophies.length, attendanceTotal: D.attendance.total });
+  }
+
+  /** The hero picture: the Unity sheet's first idle frame when it is loaded, else the code-drawn one. */
+  #heroUrl() {
+    const sh = sheets.player;
+    if (!sh) return Art.player(0).img.toDataURL();
+    if (this.heroUrl) return this.heroUrl;
+    const r = frameRect(sh, 'idle', 0); if (!r) return Art.player(0).img.toDataURL();
+    const c = document.createElement('canvas'); c.width = r[2]; c.height = r[3];
+    c.getContext('2d').drawImage(sh.img, r[0], r[1], r[2], r[3], 0, 0, r[2], r[3]);
+    return (this.heroUrl = c.toDataURL());
+  }
+
+  /** MMO-style equipment window: gear slots on both sides of the hero, stats below. */
+  #equipWindow() {
+    const D = this.data, lo = D.loadout, st = playerStats(lo, this.equipBonus(), this.balance);
+    const gearSlot = (s) => {
+      const it = findItem(lo.equipped[s]);
+      return `<button class="eslot" data-act="eslot" data-v="${s}"><span class="slot tier-b-${['', 'rare', 'epic', 'legend'][it?.tier ?? 0] ?? ''}"><img src="${this.#iconUrl(it ? it.id : 'unknown')}" alt=""></span><small>${SLOT_NAMES[s]}</small><b>${esc(it ? it.name : '비어 있음')}</b></button>`;
+    };
+    const wornSlot = (k, label) => {
+      const t = D.treasures[D.worn?.[k]];
+      const icon = t ? this.#treasureInfo(t).icon : k === 'wing' ? 'wing:semi' : 'badge:semi';
+      return `<button class="eslot ${t ? '' : 'empty'}" data-act="eslot" data-v="${k}"><span class="slot ${t ? 'tier-b-' + TIER_KEY[t.grade] : ''}"><img src="${this.#iconUrl(icon)}" alt=""></span><small>${label}</small><b>${esc(t ? t.name : '비어 있음')}</b></button>`;
+    };
+    const plus = (k, fmt = (v) => v) => (st.extra[k] ? ` <em class="plus">(+${fmt(st.extra[k])})</em>` : '');
+    const row = (k, v) => `<tr><th>${k}</th><td>${v}</td></tr>`;
+    const tn = this.titleName(), L = D.ledger;
+    const mmss = (sec) => `${Math.floor(sec / 60)}분${sec % 60 ? ' ' + (sec % 60) + '초' : ''}`;
+    return `<div class="equip parch-panel">
+      <div class="eq-grid">
+        <div class="eq-col">${gearSlot(0)}${gearSlot(1)}${gearSlot(2)}</div>
+        <div class="eq-hero">
+          <div class="eq-title">${tn ? `<img src="${this.#iconUrl('emblem')}" alt="">${esc(tn)}` : '<small>칭호 없음 · 트로피장에서 달아요</small>'}</div>
+          <img class="hero" src="${this.#heroUrl()}" alt="내 캐릭터">
+          <div class="eq-score">장비 점수 <b>${st.base.score.toFixed(2)}</b></div>
+        </div>
+        <div class="eq-col">${gearSlot(3)}${wornSlot('wing', '날개')}${wornSlot('charm', '보물')}</div>
+      </div>
+      <div class="eq-stats">
+        <div><h4>기본 정보</h4><table>
+          ${row('칭호', tn ? esc(tn) : '-')}${row('지역', esc(regionName(D.progress.unlockedRegion)))}
+          ${row('누적 공부', formatMinutes(L.totalBySubject.reduce((a, b) => a + b, 0)) || '0분')}${row('탐험', D.expeditions + '회')}${row('출석', D.attendance.total + '일')}
+        </table></div>
+        <div><h4>전투 정보</h4><table>
+          ${row('공격력', st.base.attack + plus('attack'))}${row('하트', st.base.hearts + plus('hearts'))}
+          ${row('이동 속도', st.base.speed + plus('speed'))}${row('탐험 시간', mmss(st.base.seconds) + plus('seconds', (v) => v + '초'))}
+          ${row('곡괭이', st.base.pick + '등급')}${row('막기 확률', st.base.block + '%')}
+        </table></div>
+      </div>
+      <p class="dim small">초록 숫자 = 날개·보물에서 더해진 힘. 시험의 동굴 보물을 날개·보물 칸에 장착하면 올라가요.</p>
+    </div>`;
+  }
+
+  /** Picker card for one equipment slot (0..3 = main gear, 'wing' / 'charm' = cave treasures). */
+  #slotPicker(v) {
+    const D = this.data, lo = D.loadout, done = () => { this.save(); this.ui.closeModal(); this.renderHouse(); };
+    let opts = [], title = '';
+    if (v === 'wing' || v === 'charm') {
+      title = v === 'wing' ? '날개' : '보물';
+      opts = D.treasures.map((t, i) => ({ t, i })).filter((x) => wornSlotOf(x.t.type) === v)
+        .map(({ t, i }) => ({ id: String(i), icon: this.#treasureInfo(t).icon, name: t.name, sub: t.desc, on: D.worn[v] === i }));
+    } else {
+      const s = +v; title = SLOT_NAMES[s];
+      const ids = [...new Set([...STARTER.map((x) => x.id), ...lo.owned.map((g) => g.id)])].filter((id) => findItem(id).slot === s);
+      opts = ids.map((id) => { const it = findItem(id); return { id, icon: id, name: it.name, sub: `${it.tier}등급 · ${it.desc}`, on: lo.equipped[s] === id }; });
+    }
+    const list = opts.length ? opts.map((o) => `<button class="pick ${o.on ? 'on' : ''}" data-act="pick" data-v="${esc(o.id)}"><img src="${this.#iconUrl(o.icon)}" alt=""><span><b>${esc(o.name)}</b>${o.on ? ' <span class="ok">장착 중</span>' : ''}<br><small>${esc(o.sub)}</small></span></button>`).join('')
+      : `<p>아직 넣을 ${title}이(가) 없어요. ${v === 'wing' ? '국어' : '영어·수학'} 80점 이상이나 10점 상승으로 시험의 동굴에서 얻어요.</p>`;
+    const off = (v === 'wing' || v === 'charm') && D.worn[v] >= 0 ? '<button class="close" data-act="off">빼기</button> ' : '';
+    this.ui.modal(`<div class="ihead"><img src="${this.#iconUrl('emblem')}" alt=""><div><b>${title} 칸</b><br><small>장착할 것을 골라요</small></div></div><div class="picks">${list}</div>${off}<button class="close" data-act="close">닫기</button>`, {
+      close: () => this.ui.closeModal(),
+      off: () => { D.worn[v] = -1; this.toast(`${title} 칸을 비웠어요`); done(); },
+      pick: (el) => {
+        if (v === 'wing' || v === 'charm') { D.worn[v] = +el.dataset.v; this.toast(`${D.treasures[+el.dataset.v].name} 장착!`); }
+        else if (equip(lo, el.dataset.v)) this.toast(`${findItem(el.dataset.v).name} 장착!`);
+        done();
+      },
+    }, { cls: 'parch' });
+  }
 
   #logTab() {
     const log = this.data.masterLog.map((s) => `<li>${esc(s)}</li>`).join('');
@@ -705,6 +809,13 @@ export class AcademiaApp {
       spot: (el) => { this.tab = SPOT_TAB[el.dataset.v] ?? 0; if (el.dataset.v === 'pet') this.dexTab = 0; if (el.dataset.v === 'books') this.dexTab = 1; r(); },
       dex: (el) => { this.dexTab = +el.dataset.v; r(); },
       info: (el) => this.#infoCard(el.dataset.v),
+      eslot: (el) => this.#slotPicker(el.dataset.v),
+      title: (el) => {
+        const a = this.#achs().find((x) => x.id === el.dataset.v);
+        if (!a?.done) { this.toast(`아직 잠겨 있어요: ${a?.desc ?? ''}`); return; }
+        D.title = D.title === a.id ? '' : a.id; this.save();
+        this.toast(D.title ? `칭호 [${a.title}]을(를) 달았어요` : '칭호를 뗐어요'); r();
+      },
       tools: () => this.#openTools(),
       gminus: () => { this.goalDraft = clampGoal(this.goalDraft - b.goalStep, b); r(); },
       gplus: () => { this.goalDraft = clampGoal(this.goalDraft + b.goalStep, b); r(); },

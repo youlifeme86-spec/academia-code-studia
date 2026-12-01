@@ -30,3 +30,10 @@ describe('lab attendance and feedback', () => {
     expect(Lab.studyFeedback({ goal: 120, studied: 100, bySubject: [0, 0, 100], resets: 0 })).toContain('다른 과목');
   });
 });
+
+describe('titles', () => {
+  it('unlocks one title per finished achievement', () => {
+    const list = Lab.achievements({ totalMinutes: 30, crafted: 1, expeditions: 0, weeklyBossWeek: -1, unlockedRegion: 1, caveCleared: 0, trophies: 0, attendanceTotal: 0 });
+    expect(Lab.titlesOf(list).map((t) => t.name)).toEqual(['새싹 공부러', '견습 대장장이']);
+  });
+});

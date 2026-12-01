@@ -115,3 +115,27 @@ export function caveBoss(d) {
     flavor: d.reward.desc,
   };
 }
+
+/** Tier key of a reward grade name. */
+export const TIER_OF_GRADE = Object.freeze({ 레어: 'rare', 에픽: 'epic', 레전드: 'legend', 준레어: 'semi' });
+
+/**
+ * What an equipped cave treasure adds (kept small: it records effort, it does not replace gear).
+ * wing → move speed, weapon → attack, egg → explore seconds, badge → hearts.
+ * @returns {{speed:number, attack:number, seconds:number, hearts:number}}
+ */
+export function treasureBonus(type, tier) {
+  const step = { semi: 0, rare: 0, epic: 1, legend: 2 }[tier] ?? 0;
+  const b = { speed: 0, attack: 0, seconds: 0, hearts: 0 };
+  if (type === 'wing') b.speed = [0.05, 0.08, 0.12][step];
+  else if (type === 'weapon') b.attack = step === 2 ? 2 : 1;
+  else if (type === 'egg') b.seconds = [15, 20, 30][step];
+  else if (type === 'badge') b.hearts = 1;
+  return b;
+}
+
+/** Sum of the bonuses of equipped treasures. */
+export function sumBonus(list) {
+  return list.reduce((a, t) => { const b = treasureBonus(t.type, TIER_OF_GRADE[t.grade]); return { speed: a.speed + b.speed, attack: a.attack + b.attack, seconds: a.seconds + b.seconds, hearts: a.hearts + b.hearts }; },
+    { speed: 0, attack: 0, seconds: 0, hearts: 0 });
+}

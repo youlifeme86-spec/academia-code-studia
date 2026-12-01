@@ -479,7 +479,7 @@ function egg(c, rgb) { c.ellipse(8, 7.5, 5.5, 7, C(0xf4f1e8)); c.fill(5, 6, 2, 2
 function badge(c, rgb) { c.ellipse(8, 9, 6, 6, C(rgb)); c.ellipse(8, 9, 4, 4, shade(C(rgb), 1.3)); c.fill(4, 1, 3, 4, C(0xd04a6a)); c.fill(9, 1, 3, 4, C(0x3d8bff)); c.fill(7, 8, 2, 3, C(0xffffff)); }
 function cup(c) { const g = C(0xffd23d), d = C(0xd0a020); c.fill(4, 8, 8, 6, g); c.fill(2, 10, 2, 3, g); c.fill(12, 10, 2, 3, g); c.fill(7, 4, 2, 4, d); c.fill(4, 2, 8, 2, d); c.fill(5, 10, 2, 3, C(0xfff2b0)); }
 
-/** Item icon by id: materials, gear, cave treasures, pets, perks ('perk_0'..), 'trophy', 'unknown'. */
+/** Item icon by id: materials, gear, cave treasures, pets, perks ('perk_0'..), 'trophy', 'emblem', 'medal', 'chest', 'anvil', 'unknown'. */
 export const icon = (id) => memo('icon:' + id, () => {
   const c = new Pix(16, 16);
   if (id.startsWith('crystal_')) gem(c, SUBJ_RGB[id.slice(8)] ?? 0x35e0ff);
@@ -512,6 +512,14 @@ export const icon = (id) => memo('icon:' + id, () => {
     case 'perk_4': c.fill(2, 7, 12, 2, C(0xffd24a)); c.fill(1, 6, 2, 4, C(0xffd24a)); c.fill(13, 6, 2, 4, C(0xffd24a)); c.fill(7, 2, 2, 12, C(0xffe07a)); break;
     case 'perk_5': c.fill(6, 2, 4, 12, C(0x7fe08a)); c.fill(2, 6, 12, 4, C(0x7fe08a)); c.fill(7, 3, 2, 10, C(0xc8ffd0)); break;
     case 'trophy': cup(c); break;
+    case 'emblem': { // 칭호 emblem: a blue shield with a gold star (y-up)
+      for (let y = 2; y < 15; y++) { const w = y < 7 ? Math.max(1, (y - 1) * 1.5) : 6; c.fill(Math.round(8 - w), y, Math.round(w * 2), 1, C(0x3a5ad0)); }
+      c.fill(3, 13, 10, 1, C(0x6a8af0));
+      c.fill(7, 6, 2, 6, C(0xffd23d)); c.fill(5, 9, 6, 2, C(0xffd23d)); c.fill(6, 7, 1, 1, C(0xffd23d)); c.fill(9, 7, 1, 1, C(0xffd23d)); break;
+    }
+    case 'medal': c.fill(5, 9, 2, 6, C(0xd04a4a)); c.fill(9, 9, 2, 6, C(0x3a5ad0)); c.ellipse(8, 6, 4.5, 4.5, C(0xffd23d)); c.ellipse(8, 6, 2.5, 2.5, C(0xfff2b0)); break;
+    case 'chest': c.fill(2, 2, 12, 7, C(0x8a5a30)); c.fill(2, 9, 12, 4, C(0xa86a3a)); c.fill(2, 8, 12, 1, C(0xffd23d)); c.fill(7, 6, 2, 4, C(0xffd23d)); break;
+    case 'anvil': c.fill(3, 9, 11, 3, C(0x6a6e7c)); c.fill(1, 10, 3, 2, C(0x6a6e7c)); c.fill(6, 5, 4, 4, C(0x4a4e5c)); c.fill(4, 2, 8, 3, C(0x5a5e6c)); c.fill(4, 11, 8, 1, C(0xb8c0cc)); break;
     case 'unknown': c.fill(5, 12, 6, 2, C(0x8a7458)); c.fill(10, 8, 2, 4, C(0x8a7458)); c.fill(7, 6, 3, 2, C(0x8a7458)); c.fill(7, 3, 2, 2, C(0x8a7458)); break;
     default: {
       // cave treasures: "<type>:<tier>"

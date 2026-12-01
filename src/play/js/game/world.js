@@ -11,6 +11,7 @@ import { MonsterKind, monsterStats } from '../core/monsters.js';
 import { newPerks, addXp, offerPerks, applyPerk, perkName, xpToNext, Perk } from '../core/perks.js';
 import { QuestBook, makeFieldQuest } from '../core/fieldQuests.js';
 import { findItem, materialName, gearScore, Slot } from '../core/gear.js';
+import { playerStats } from '../core/stats.js';
 import { canFightRegionBoss, regionName } from '../core/progress.js';
 import { dominantSubjectToday } from '../core/ledger.js';
 import { bossForRegion } from '../core/bosses.js';
@@ -58,7 +59,9 @@ export class World {
   /** True while walking in town. */
   get inTown() { return this.mode === 'town'; }
   #tier(slot) { return findItem(this.data.loadout.equipped[slot])?.tier ?? 0; }
-  get damage() { return 1 + this.#tier(Slot.Weapon) + this.perks.attackBonus; }
+  /** Gear + worn cave treasures (see core/stats.js). */
+  get stats() { return playerStats(this.data.loadout, this.app.equipBonus(), this.b).total; }
+  get damage() { return this.stats.attack + this.perks.attackBonus; }
 
   /** Shows or hides the world (hidden inside the house). */
   setVisible(v) { this.visible = v; this.canvas.hidden = !v; this.hud.hidden = !v; if (!v) this.#releaseInput(); }
@@ -82,7 +85,7 @@ export class World {
     const fromHouse = where === true || where === 'house', fire = where === 'campfire';
     const at = this.map.findSpot(fire ? 'campfire' : fromHouse ? 'house' : 'gate_east');
     this.player = fire ? new TopBody(at.x + 1.5, at.y + 0.5, 0.32) : new TopBody(at.x + (fromHouse ? 0.5 : -1.5), at.y + 0.5 - (fromHouse ? 0.3 : 0), 0.32);
-    this.maxHearts = this.hearts = this.b.playerHearts + this.#tier(Slot.Armor);
+    this.maxHearts = this.hearts = this.stats.hearts; this.speedNow = this.stats.speed;
     this.perks = newPerks(); this.popup = null; this.nearGate = fromHouse || fire ? '' : 'gate_east';
     this.resize(); this.#snapCamera(); this.app.ui.closeModal();
   }
@@ -104,7 +107,7 @@ export class World {
     this.#setMap(map);
     this.player = new TopBody(map.spawnX + 0.5, map.spawnY + 0.5, 0.32);
     for (const [x, y, kind] of map.spawns) this.#spawn(x + 0.5, y + 0.5, sectionOf(y, this.sections), false, kind);
-    this.#startRunState(b.exploreSeconds + b.petSecondsPerTier * this.#tier(Slot.Pet));
+    this.#startRunState(this.stats.seconds);
     this.resize(); this.#snapCamera();
     this.#float(this.player.x, this.player.y + 1.8, `${region}지역 ${regionName(region)} · 위로 올라가요!`, '#b3ffb3');
     this.#float(this.player.x, this.player.y + 2.6, `오늘의 결정: ${subjectName(this.dominant)} 색이 더 많이 나와요`, '#ffe066');
@@ -120,7 +123,7 @@ export class World {
 
   #startRunState(seconds) {
     this.perks = newPerks(); this.questBook = new QuestBook(); this.pendingLevelUps = 0;
-    this.maxHearts = this.b.playerHearts + this.#tier(Slot.Armor); this.hearts = this.maxHearts;
+    this.maxHearts = this.stats.hearts; this.hearts = this.maxHearts; this.speedNow = this.stats.speed;
     this.invuln = 0; this.timeLeft = seconds; this.attackCd = 0;
     this.runLoot.clear(); this.lootOrder = []; this.floaters = []; this.keys.clear();
     this.finalLoot = null; this.bossWon = false; this.buffShown = false; this.popup = null;
@@ -197,7 +200,7 @@ export class World {
     const len = Math.hypot(mx, my); if (len > 1) { mx /= len; my /= len; }
     this.moving = len > 0.2;
     if (this.moving) { const l = Math.hypot(mx, my); this.faceX = mx / l; this.faceY = my / l; }
-    const speed = b.moveSpeed * this.perks.speedMul;
+    const speed = this.speedNow * this.perks.speedMul;
     p.move((mx * speed + this.kx) * dt, (my * speed + this.ky) * dt, this.map);
     this.kx *= 0.85; this.ky *= 0.85;
 

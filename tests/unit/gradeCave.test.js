@@ -46,3 +46,17 @@ describe('grade cave', () => {
     expect(G.newExam('x', 'n', [120, -5, 50.4]).scores).toEqual([100, 0, 50]);
   });
 });
+
+describe('treasure bonuses', () => {
+  it('gives wings speed, weapons attack, eggs time and badges a heart', () => {
+    expect(G.treasureBonus('wing', 'legend').speed).toBeCloseTo(0.12);
+    expect(G.treasureBonus('weapon', 'rare').attack).toBe(1);
+    expect(G.treasureBonus('weapon', 'legend').attack).toBe(2);
+    expect(G.treasureBonus('egg', 'epic').seconds).toBe(20);
+    expect(G.treasureBonus('badge', 'semi').hearts).toBe(1);
+  });
+  it('adds up equipped treasures by grade name', () => {
+    const b = G.sumBonus([{ type: 'wing', grade: '에픽' }, { type: 'badge', grade: '준레어' }]);
+    expect(b).toEqual({ speed: 0.08, attack: 0, seconds: 0, hearts: 1 });
+  });
+});

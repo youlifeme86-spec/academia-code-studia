@@ -30,18 +30,21 @@ export function openGift(att, today, yesterday) {
  */
 export function achievements(s) {
   const list = [
-    ['first_study', '첫 공부', '타이머로 처음 공부를 끝까지 했어요', s.totalMinutes > 0],
-    ['ten_hours', '10시간의 벽', '누적 공부 600분', s.totalMinutes >= 600],
-    ['crafter', '대장장이 견습생', '작업대에서 장비를 처음 만들었어요', s.crafted > 0],
-    ['explorer', '숲길 탐험가', '탐험 10회', s.expeditions >= 10],
-    ['weekly', '알림 차단', '주간 보스를 처음 쓰러뜨렸어요', s.weeklyBossWeek >= 0],
-    ['region2', '성벽 너머로', '2지역을 열었어요', s.unlockedRegion >= 2],
-    ['cave', '시험의 동굴', '레어·준레어 던전을 처음 깼어요', s.caveCleared > 0],
-    ['rise', '성적 상승', '성적 상승 트로피를 받았어요', s.trophies > 0],
-    ['attend7', '7일 출석', '연구소 선물 상자를 7번 열었어요', s.attendanceTotal >= 7],
+    ['first_study', '첫 공부', '타이머로 처음 공부를 끝까지 했어요', s.totalMinutes > 0, '새싹 공부러'],
+    ['ten_hours', '10시간의 벽', '누적 공부 600분', s.totalMinutes >= 600, '10시간 돌파자'],
+    ['crafter', '대장장이 견습생', '작업대에서 장비를 처음 만들었어요', s.crafted > 0, '견습 대장장이'],
+    ['explorer', '숲길 탐험가', '탐험 10회', s.expeditions >= 10, '숲길 탐험가'],
+    ['weekly', '알림 차단', '주간 보스를 처음 쓰러뜨렸어요', s.weeklyBossWeek >= 0, '알림 차단러'],
+    ['region2', '성벽 너머로', '2지역을 열었어요', s.unlockedRegion >= 2, '성벽을 넘은 자'],
+    ['cave', '시험의 동굴', '레어·준레어 던전을 처음 깼어요', s.caveCleared > 0, '동굴 개척자'],
+    ['rise', '성적 상승', '성적 상승 트로피를 받았어요', s.trophies > 0, '상승 기류'],
+    ['attend7', '7일 출석', '연구소 선물 상자를 7번 열었어요', s.attendanceTotal >= 7, '개근 요원'],
   ];
-  return list.map(([id, name, desc, done]) => ({ id, name, desc, done: !!done }));
+  return list.map(([id, name, desc, done, title]) => ({ id, name, desc, done: !!done, title }));
 }
+
+/** Titles (칭호) the student can wear: one per finished achievement. */
+export const titlesOf = (achs) => achs.filter((a) => a.done).map((a) => ({ id: a.id, name: a.title }));
 
 /**
  * One line of study feedback from today's numbers (before the teacher's own comments arrive from the server).

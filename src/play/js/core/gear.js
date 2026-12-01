@@ -105,3 +105,12 @@ export function engravingOf(lo, id) {
   for (let i = lo.owned.length - 1; i >= 0; i--) if (lo.owned[i].id === id) return lo.owned[i].engraving;
   return '';
 }
+
+/** Equips an owned (or starter) item in its slot. Returns false if the student does not own it. */
+export function equip(lo, id) {
+  const it = findItem(id);
+  if (!it) return false;
+  if (!STARTER.some((s) => s.id === id) && !lo.owned.some((g) => g.id === id)) return false;
+  lo.equipped[it.slot] = id;
+  return true;
+}
