@@ -1,0 +1,459 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+// Entry point: builds everything in code. Open an empty scene whose name starts with "Academia"
+// (for example AcademiaProto) and press Play, or add this component to any GameObject.
+using System;
+using System.Collections.Generic;
+using Academia.Core;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Academia.Game
+{
+    [Serializable]
+    public class SaveData
+    {
+        public GaugeLedger ledger = new GaugeLedger();
+        public Loadout loadout = new Loadout();
+        public List<CellChange> changes = new List<CellChange>();
+        public string lastDay = "";
+        public int lastWeek = -1;
+        public int dayOffset;
+        public int region = 1;
+        public bool regionBossDefeated;
+        public List<string> masterLog = new List<string>();
+        public List<int> questState = new List<int>();   // 0 todo, 1 waiting for master, 2 done
+        public int expeditions;
+    }
+
+    public class AcademiaApp : MonoBehaviour
+    {
+        public static AcademiaApp Instance;
+        const string SaveKey = "academia_explore_concept_v1";
+
+        public Balance balance = new Balance();
+        public SaveData data;
+        public bool testSpeed;              // 1 second = 1 minute
+        ExploreMode explore;
+
+        // timer state
+        enum TimerState { Idle, Running, Paused, Check }
+        TimerState timer = TimerState.Idle;
+        Subject timerSubject = Subject.Math;
+        int timerMinutes = 60;
+        float elapsedSec, pausedSec;
+        int pauses, awayCount;
+        int understanding = 1;
+        string summary = "";
+
+        // ui state
+        int tab;
+        int goalDraft = 90;
+        string toast = ""; float toastT;
+        bool showTools;
+        Vector2 scroll;
+        GUIStyle sTitle, sText, sSmall, sBtn, sPanel, sBar, sBarFill, sChip;
+
+        static readonly string[] QuestTitles = { "수학 쎈 B단계 4쪽", "영어 단어 20개 암기", "국어 비문학 지문 2개" };
+        static readonly bool[] QuestNeedsAccept = { false, true, false };
+        static readonly string[] Understand = { "완벽", "대충", "모르겠음" };
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot()
+        {
+            if (Instance != null) return;
+            if (!SceneManager.GetActiveScene().name.StartsWith("Academia")) return;
+            new GameObject("AcademiaApp").AddComponent<AcademiaApp>();
+        }
+
+        void Awake()
+        {
+            if (Instance != null && Instance != this) { Destroy(gameObject); return; }
+            Instance = this;
+            var json = Resources.Load<TextAsset>("academia_balance");
+            if (json != null) JsonUtility.FromJsonOverwrite(json.text, balance);
+            Load();
+            RollDays();
+            EnsureCamera();
+            explore = gameObject.AddComponent<ExploreMode>();
+            explore.enabled = false;
+            if (data.ledger.HasGoal) goalDraft = data.ledger.goalMinutes;
+        }
+
+        // ---------- persistence ----------
+        void Load()
+        {
+            var s = PlayerPrefs.GetString(SaveKey, "");
+            data = string.IsNullOrEmpty(s) ? new SaveData() : JsonUtility.FromJson<SaveData>(s);
+            if (data.ledger.todayBySubject == null || data.ledger.todayBySubject.Length != SubjectInfo.Count) data.ledger.todayBySubject = new int[SubjectInfo.Count];
+            if (data.ledger.totalBySubject == null || data.ledger.totalBySubject.Length != SubjectInfo.Count) data.ledger.totalBySubject = new int[SubjectInfo.Count];
+            if (data.loadout.equipped == null || data.loadout.equipped.Length != 4) data.loadout.equipped = new[] { "training_blade", "uniform", "pet_ribbon", "old_pick" };
+            if (data.loadout.lastCraftTotals == null || data.loadout.lastCraftTotals.Length != SubjectInfo.Count) data.loadout.lastCraftTotals = new int[SubjectInfo.Count];
+            while (data.questState.Count < QuestTitles.Length) data.questState.Add(0);
+        }
+
+        /// <summary>Writes the save to PlayerPrefs.</summary>
+        public void Save() { PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(data)); PlayerPrefs.Save(); }
+
+        public DateTime Today { get { return DateTime.Now.Date.AddDays(data.dayOffset); } }
+        public string TodayStr { get { return Today.ToString("yyyy-MM-dd"); } }
+
+        void RollDays()
+        {
+            if (data.lastDay != TodayStr)
+            {
+                if (!string.IsNullOrEmpty(data.lastDay)) data.ledger.NewDay();
+                data.lastDay = TodayStr;
+                for (int i = 0; i < data.questState.Count; i++) data.questState[i] = 0;
+            }
+            int week = (int)((Today - new DateTime(2026, 1, 5)).TotalDays / 7);
+            if (week != data.lastWeek)
+            {
+                if (data.lastWeek >= 0) { int n = WorldGrid.ResetWeekly(data.changes); if (n > 0) Toast("새 주가 시작돼서 광석과 상자 " + n + "개가 다시 생겼어요"); }
+                data.lastWeek = week;
+            }
+            Save();
+        }
+
+        void EnsureCamera()
+        {
+            var cam = Camera.main;
+            if (cam == null) { cam = new GameObject("Main Camera").AddComponent<Camera>(); cam.tag = "MainCamera"; }
+            cam.orthographic = true; cam.orthographicSize = 7.5f;
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color32(0x10, 0x14, 0x2A, 255);
+            cam.transform.position = new Vector3(0, 0, -10);
+        }
+
+        /// <summary>Shows a short message at the top of the screen.</summary>
+        public void Toast(string s) { toast = s; toastT = 3.5f; }
+
+        // ---------- timer ----------
+        void Update()
+        {
+            if (toastT > 0) toastT -= Time.unscaledDeltaTime;
+            float speed = testSpeed ? 60f : 1f;
+            if (timer == TimerState.Running)
+            {
+                elapsedSec += Time.unscaledDeltaTime * speed;
+                if (elapsedSec >= timerMinutes * 60f) { elapsedSec = timerMinutes * 60f; timer = TimerState.Check; }
+            }
+            else if (timer == TimerState.Paused)
+            {
+                pausedSec += Time.unscaledDeltaTime * speed;
+                if (pausedSec > balance.maxPauseSeconds) StopTimer("일시정지가 10분을 넘어서 중단됐어요");
+            }
+        }
+
+        void OnApplicationFocus(bool focus)
+        {
+            if (!focus && timer == TimerState.Running) awayCount++;
+        }
+
+        void StartTimer()
+        {
+            if (!data.ledger.HasGoal) { Toast("먼저 오늘의 목표를 정해 주세요"); return; }
+            timer = TimerState.Running; elapsedSec = 0; pausedSec = 0; pauses = 0; awayCount = 0; summary = ""; understanding = 1;
+        }
+
+        void StopTimer(string why)
+        {
+            int minutes = Mathf.FloorToInt(elapsedSec / 60f);
+            int added = data.ledger.AddStudy(timerSubject, minutes, false, balance);
+            int credited = (minutes / balance.interruptedUnitMinutes) * balance.interruptedUnitMinutes;
+            Log(SubjectInfo.Name(timerSubject) + " " + minutes + "분 중단 (인정 " + credited + "분) · 멈춤 " + pauses + "회 · 자리 비움 " + awayCount + "회");
+            timer = TimerState.Idle;
+            Toast(why + (added > 0 ? "  게이지 +" + added : ""));
+            Save();
+        }
+
+        void SubmitCheck()
+        {
+            int before = data.ledger.gauge;
+            data.ledger.AddStudy(timerSubject, timerMinutes, true, balance);
+            bool wrote = summary.Trim().Length > 0;
+            if (wrote) data.ledger.AddSummary(balance);
+            Log(SubjectInfo.Name(timerSubject) + " " + timerMinutes + "분 완주 · 이해도 " + Understand[understanding] + (wrote ? " · 요약: " + summary.Trim() : "") + " · 멈춤 " + pauses + "회 · 자리 비움 " + awayCount + "회");
+            timer = TimerState.Idle;
+            Toast("점검 완료! 마스터에게 보냈어요. 게이지 +" + (data.ledger.gauge - before));
+            Save();
+        }
+
+        void Log(string s) { data.masterLog.Insert(0, DateTime.Now.ToString("HH:mm") + "  " + s); if (data.masterLog.Count > 40) data.masterLog.RemoveAt(40); }
+
+        // ---------- explore hand-off ----------
+        void StartExplore()
+        {
+            if (!data.ledger.TrySpend(balance.exploreCost)) { Toast("게이지가 " + balance.exploreCost + " 필요해요. 공부해서 채워 주세요!"); return; }
+            data.expeditions++;
+            Save();
+            explore.Begin(this);
+        }
+
+        /// <summary>Called by ExploreMode when the expedition ends.</summary>
+        public void EndExplore(List<KeyValuePair<string, int>> loot)
+        {
+            foreach (var kv in loot) data.loadout.Add(kv.Key, kv.Value);
+            Save();
+        }
+
+        // ---------- UI ----------
+        float U, VW; const float VH = 720f;
+
+        void Styles()
+        {
+            if (sTitle != null) return;
+            sTitle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, richText = true }; sTitle.normal.textColor = new Color(0.85f, 0.95f, 1f);
+            sText = new GUIStyle(GUI.skin.label) { fontSize = 19, wordWrap = true, richText = true }; sText.normal.textColor = new Color(0.86f, 0.9f, 0.98f);
+            sSmall = new GUIStyle(sText) { fontSize = 15 }; sSmall.normal.textColor = new Color(0.6f, 0.7f, 0.85f);
+            sBtn = new GUIStyle(GUI.skin.button) { fontSize = 19, fontStyle = FontStyle.Bold, richText = true };
+            sBtn.normal.background = PixelArt.Solid(new Color32(0x22, 0x3A, 0x6E, 255)); sBtn.hover.background = PixelArt.Solid(new Color32(0x2D, 0x4C, 0x8E, 255)); sBtn.active.background = PixelArt.Solid(new Color32(0x35, 0xC8, 0xF0, 255));
+            sBtn.normal.textColor = sBtn.hover.textColor = Color.white; sBtn.active.textColor = new Color32(0x10, 0x14, 0x2A, 255);
+            sChip = new GUIStyle(sBtn) { fontSize = 17, fontStyle = FontStyle.Normal };
+            sChip.onNormal.background = sChip.onHover.background = PixelArt.Solid(new Color32(0x35, 0xC8, 0xF0, 255)); sChip.onNormal.textColor = sChip.onHover.textColor = new Color32(0x10, 0x14, 0x2A, 255);
+            sPanel = new GUIStyle(GUI.skin.box); sPanel.normal.background = PixelArt.Solid(new Color32(0x16, 0x1E, 0x3C, 235));
+            sBar = new GUIStyle(); sBar.normal.background = PixelArt.Solid(new Color32(0x0B, 0x10, 0x22, 255));
+            sBarFill = new GUIStyle(); sBarFill.normal.background = PixelArt.Solid(new Color32(0x35, 0xC8, 0xF0, 255));
+        }
+
+        public GUIStyle Btn { get { Styles(); return sBtn; } }
+        public GUIStyle Text { get { Styles(); return sText; } }
+        public GUIStyle Small { get { Styles(); return sSmall; } }
+        public GUIStyle Panel { get { Styles(); return sPanel; } }
+        public GUIStyle Title { get { Styles(); return sTitle; } }
+
+        /// <summary>Scales IMGUI to a 720-tall virtual screen. Returns the virtual width.</summary>
+        public float BeginScaledGUI()
+        {
+            Styles();
+            U = Screen.height / VH; VW = Screen.width / U;
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(U, U, 1));
+            return VW;
+        }
+
+        public void Bar(Rect r, float t, Color? col = null)
+        {
+            GUI.Box(r, GUIContent.none, sBar);
+            var old = GUI.color; if (col.HasValue) GUI.color = col.Value;
+            GUI.Box(new Rect(r.x + 2, r.y + 2, Mathf.Max(0, (r.width - 4) * Mathf.Clamp01(t)), r.height - 4), GUIContent.none, sBarFill);
+            GUI.color = old;
+        }
+
+        void OnGUI()
+        {
+            if (explore != null && explore.enabled) return;   // ExploreMode draws its own HUD
+            float vw = BeginScaledGUI();
+            var L = data.ledger;
+
+            // top bar
+            GUI.Box(new Rect(0, 0, vw, 74), GUIContent.none, sPanel);
+            GUI.Label(new Rect(20, 8, 520, 34), "학생 룸 <size=16><color=#8FB8FF>· " + Today.ToString("M월 d일") + " · " + data.region + "지역 캠퍼스 지하수로</color></size>", sTitle);
+            GUI.Label(new Rect(20, 42, 160, 28), "포커스 게이지", sSmall);
+            Bar(new Rect(130, 46, 300, 20), L.gauge / (float)balance.gaugeCap);
+            GUI.Label(new Rect(440, 40, 200, 30), "<b>" + L.gauge + "</b> / " + balance.gaugeCap, sText);
+            if (GUI.Button(new Rect(vw - 300, 14, 280, 48), "탐험 출발  <size=15>(게이지 " + balance.exploreCost + ")</size>", sBtn)) StartExplore();
+
+            // tabs
+            string[] tabs = { "책상 · 타이머", "작업대 · 장비", "가방", "마스터 전송 기록" };
+            for (int i = 0; i < tabs.Length; i++)
+                if (GUI.Toggle(new Rect(20 + i * 190, 86, 180, 40), tab == i, tabs[i], sChip) && tab != i) { tab = i; scroll = Vector2.zero; }
+
+            var area = new Rect(20, 138, vw - 40, VH - 158);
+            GUI.Box(area, GUIContent.none, sPanel);
+            GUILayout.BeginArea(new Rect(area.x + 18, area.y + 14, area.width - 36, area.height - 28));
+            scroll = GUILayout.BeginScrollView(scroll);
+            switch (tab)
+            {
+                case 0: DeskTab(); break;
+                case 1: WorkbenchTab(); break;
+                case 2: BagTab(); break;
+                default: LogTab(); break;
+            }
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+
+            // test tools
+            if (GUI.Button(new Rect(vw - 150, VH - 52, 130, 36), showTools ? "도구 닫기" : "테스트 도구", sChip)) showTools = !showTools;
+            if (showTools) Tools(vw);
+
+            if (timer == TimerState.Check) CheckPopup(vw);
+            if (toastT > 0) { GUI.Box(new Rect(vw / 2 - 330, 80, 660, 46), GUIContent.none, sPanel); GUI.Label(new Rect(vw / 2 - 318, 88, 640, 34), toast, sText); }
+        }
+
+        void DeskTab()
+        {
+            var L = data.ledger;
+            GUILayout.Label("<b>1. 오늘의 목표</b>", sText);
+            if (!L.HasGoal) GUILayout.Label("목표를 정해야 게이지가 생겨요. 오늘 목표 시간이 곧 오늘 게이지의 크기예요.", sSmall);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("−30", sChip, GUILayout.Width(70), GUILayout.Height(40))) goalDraft = balance.ClampGoal(goalDraft - balance.goalStep);
+            GUILayout.Label("<b>" + goalDraft + "분</b>", sTitle, GUILayout.Width(110));
+            if (GUILayout.Button("+30", sChip, GUILayout.Width(70), GUILayout.Height(40))) goalDraft = balance.ClampGoal(goalDraft + balance.goalStep);
+            GUILayout.Space(16);
+            if (GUILayout.Button(L.HasGoal ? "목표 올리기" : "목표 정하기", sBtn, GUILayout.Width(170), GUILayout.Height(40)))
+            {
+                if (L.SetGoal(goalDraft, balance)) { Toast("오늘 목표 " + L.goalMinutes + "분! 지키면 보너스 게이지 +" + balance.goalBonusGauge); Save(); }
+                else Toast("오늘 정한 목표는 줄일 수 없어요");
+            }
+            GUILayout.EndHorizontal();
+            if (L.HasGoal)
+            {
+                GUILayout.Label("오늘 " + L.studiedToday + "분 / 목표 " + L.goalMinutes + "분" + (L.goalBonusGiven ? "  <color=#7CFFB2>목표 달성!</color>" : ""), sText);
+                var r = GUILayoutUtility.GetRect(400, 18); r.width = Mathf.Min(r.width, 520); Bar(r, L.GoalProgress, new Color(0.5f, 1f, 0.7f));
+            }
+
+            GUILayout.Space(18);
+            GUILayout.Label("<b>2. 집중 타이머</b>  <size=15><color=#8FB8FF>책상에 앉아 공부해요. 끝까지 가면 점검하고 마스터에게 보내요.</color></size>", sText);
+            if (timer == TimerState.Idle)
+            {
+                GUILayout.BeginHorizontal();
+                for (int i = 0; i < SubjectInfo.Count; i++)
+                    if (GUILayout.Toggle(timerSubject == (Subject)i, SubjectInfo.Name((Subject)i), sChip, GUILayout.Width(92), GUILayout.Height(38))) timerSubject = (Subject)i;
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                foreach (int m in new[] { 30, 60, 90 })
+                    if (GUILayout.Toggle(timerMinutes == m, m + "분", sChip, GUILayout.Width(92), GUILayout.Height(38))) timerMinutes = m;
+                GUILayout.Space(16);
+                if (GUILayout.Button("공부 시작", sBtn, GUILayout.Width(170), GUILayout.Height(40))) StartTimer();
+                GUILayout.EndHorizontal();
+            }
+            else
+            {
+                float left = timerMinutes * 60f - elapsedSec;
+                GUILayout.Label("<size=40><b>" + Mathf.FloorToInt(left / 60f).ToString("00") + ":" + Mathf.FloorToInt(left % 60f).ToString("00") + "</b></size>   " + SubjectInfo.Name(timerSubject) + " " + timerMinutes + "분" + (timer == TimerState.Paused ? "  <color=#FFD23D>일시정지</color>" : ""), sText);
+                var r = GUILayoutUtility.GetRect(400, 18); r.width = Mathf.Min(r.width, 520); Bar(r, elapsedSec / (timerMinutes * 60f));
+                GUILayout.BeginHorizontal();
+                if (timer == TimerState.Running && GUILayout.Button("일시정지 (" + (balance.maxPauses - pauses) + "번 남음)", sChip, GUILayout.Width(220), GUILayout.Height(38)))
+                {
+                    if (pauses >= balance.maxPauses) Toast("일시정지는 두 번까지예요");
+                    else { pauses++; timer = TimerState.Paused; }
+                }
+                if (timer == TimerState.Paused && GUILayout.Button("다시 시작", sBtn, GUILayout.Width(220), GUILayout.Height(38))) timer = TimerState.Running;
+                if (GUILayout.Button("중단 (25분 단위만 인정)", sChip, GUILayout.Width(260), GUILayout.Height(38))) StopTimer("타이머를 중단했어요");
+                GUILayout.EndHorizontal();
+                GUILayout.Label("파트너 드론: \"집중 모드 유지 중. 폰은 잠시 덮어 두자.\"", sSmall);
+            }
+
+            GUILayout.Space(18);
+            GUILayout.Label("<b>3. 오늘 해야 할 공부</b>  <size=15><color=#8FB8FF>마스터가 준 퀘스트</color></size>", sText);
+            for (int i = 0; i < QuestTitles.Length; i++)
+            {
+                GUILayout.BeginHorizontal();
+                string st = data.questState[i] == 2 ? "<color=#7CFFB2>확정</color>" : data.questState[i] == 1 ? "<color=#FFD23D>수락 대기</color>" : "할 일";
+                GUILayout.Label("· " + QuestTitles[i] + (QuestNeedsAccept[i] ? " <size=14>(마스터 수락 필요)</size>" : "") + "   " + st, sText, GUILayout.Width(560));
+                if (data.questState[i] == 0 && GUILayout.Button("인증하기", sChip, GUILayout.Width(120), GUILayout.Height(34)))
+                {
+                    if (QuestNeedsAccept[i]) { data.questState[i] = 1; Log("퀘스트 인증 요청: " + QuestTitles[i]); Toast("마스터에게 인증을 요청했어요"); }
+                    else { data.questState[i] = 2; int g = data.ledger.AddQuest(balance); Log("퀘스트 확정: " + QuestTitles[i]); Toast("퀘스트 확정! 게이지 +" + g); }
+                    Save();
+                }
+                if (data.questState[i] == 1 && showTools && GUILayout.Button("마스터 수락(테스트)", sChip, GUILayout.Width(200), GUILayout.Height(34)))
+                { data.questState[i] = 2; int g = data.ledger.AddQuest(balance); Toast("마스터가 수락했어요! 게이지 +" + g); Save(); }
+                GUILayout.EndHorizontal();
+            }
+        }
+
+        void CheckPopup(float vw)
+        {
+            var r = new Rect(vw / 2 - 360, 150, 720, 420);
+            GUI.Box(new Rect(0, 0, vw, VH), GUIContent.none, sBar);
+            GUI.Box(r, GUIContent.none, sPanel);
+            GUILayout.BeginArea(new Rect(r.x + 24, r.y + 18, r.width - 48, r.height - 36));
+            GUILayout.Label("<b>공부 점검</b>  " + SubjectInfo.Name(timerSubject) + " " + timerMinutes + "분 완주!", sTitle);
+            GUILayout.Label("이해도는 어땠어요?", sText);
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < 3; i++) if (GUILayout.Toggle(understanding == i, Understand[i], sChip, GUILayout.Height(40))) understanding = i;
+            GUILayout.EndHorizontal();
+            GUILayout.Space(8);
+            GUILayout.Label("한 줄 요약 (쓰면 게이지 +" + balance.summaryGauge + ")", sText);
+            summary = GUILayout.TextField(summary, 60, GUILayout.Height(40));
+            GUILayout.Space(16);
+            if (GUILayout.Button("점검 제출하고 마스터에게 보내기", sBtn, GUILayout.Height(50))) SubmitCheck();
+            GUILayout.EndArea();
+        }
+
+        void WorkbenchTab()
+        {
+            var lo = data.loadout;
+            float score = lo.GearScore(balance);
+            GUILayout.Label("<b>장착 중인 메인 장비</b>  <size=15><color=#8FB8FF>공격템 + 방어템 + 펫템 평균이 지역 해금 기준이에요</color></size>", sText);
+            string[] slotNames = { "공격템", "방어템", "펫템", "도구" };
+            for (int s = 0; s < 4; s++)
+            {
+                var d = Catalog.Find(lo.equipped[s]);
+                string eng = "";
+                for (int i = lo.owned.Count - 1; i >= 0; i--) if (lo.owned[i].id == lo.equipped[s]) { eng = lo.owned[i].engraving; break; }
+                GUILayout.Label(slotNames[s] + ": <b>" + d.name + "</b> (" + d.tier + "등급)" + (eng.Length > 0 ? "  <size=15><color=#FFD23D>" + eng + "</color></size>" : ""), sText);
+            }
+            GUILayout.Label("장비 점수 <b>" + score.ToString("0.00") + "</b>", sTitle);
+
+            bool ok = score >= data.region - 0.0001f;
+            GUILayout.Label("<b>2지역 \"망각의 성벽\" 해금 조건</b>", sText);
+            GUILayout.Label((ok ? "<color=#7CFFB2>✔</color>" : "<color=#FF7A7A>✘</color>") + " 장비 점수 " + data.region + ".00 이상 (지금 " + score.ToString("0.00") + ")", sText);
+            GUILayout.Label((data.regionBossDefeated ? "<color=#7CFFB2>✔</color>" : "<color=#FF7A7A>✘</color>") + " 지역 마무리 보스 처치  <size=15><color=#8FB8FF>(보스전은 다음 시제품에서)</color></size>", sText);
+
+            GUILayout.Space(14);
+            GUILayout.Label("<b>제작</b>", sText);
+            foreach (var r in Catalog.Recipes)
+            {
+                GUILayout.BeginHorizontal();
+                var parts = new List<string>();
+                foreach (var kv in r.inputs)
+                {
+                    int have = lo.Count(kv.Key);
+                    parts.Add((have >= kv.Value ? "" : "<color=#FF7A7A>") + Catalog.MaterialName(kv.Key) + " " + have + "/" + kv.Value + (have >= kv.Value ? "" : "</color>"));
+                }
+                GUILayout.Label("<b>" + r.output.name + "</b> <size=15>(" + slotNames[(int)r.output.slot] + " " + r.output.tier + "등급)</size>\n<size=15>" + string.Join(" · ", parts.ToArray()) + "  <color=#8FB8FF>" + r.output.desc + "</color></size>", sText, GUILayout.Width(760));
+                GUI.enabled = lo.CanCraft(r);
+                if (GUILayout.Button("만들기", sBtn, GUILayout.Width(120), GUILayout.Height(44)))
+                {
+                    var g = lo.Craft(r, data.ledger.SnapshotTotals(), TodayStr);
+                    Toast(r.output.name + " 완성! \"" + g.engraving + "\"");
+                    Save();
+                }
+                GUI.enabled = true;
+                GUILayout.EndHorizontal();
+                GUILayout.Space(6);
+            }
+        }
+
+        void BagTab()
+        {
+            var lo = data.loadout;
+            GUILayout.Label("<b>재료</b>", sText);
+            bool any = false;
+            for (int i = 0; i < lo.matIds.Count; i++)
+            {
+                if (lo.matCounts[i] <= 0) continue; any = true;
+                GUILayout.Label("· " + Catalog.MaterialName(lo.matIds[i]) + "  x" + lo.matCounts[i], sText);
+            }
+            if (!any) GUILayout.Label("아직 재료가 없어요. 공부해서 게이지를 채우고 탐험을 떠나요.", sSmall);
+            GUILayout.Space(10);
+            GUILayout.Label("<b>만든 장비</b>", sText);
+            foreach (var g in lo.owned) GUILayout.Label("· " + Catalog.Find(g.id).name + "  <size=15><color=#FFD23D>" + g.engraving + "</color> · " + g.madeOn + "</size>", sText);
+            GUILayout.Space(10);
+            var L = data.ledger;
+            GUILayout.Label("<b>지금까지 공부한 시간</b>", sText);
+            for (int i = 0; i < SubjectInfo.Count; i++) if (L.totalBySubject[i] > 0) GUILayout.Label("· " + SubjectInfo.Name((Subject)i) + " " + Loadout.FormatMinutes(L.totalBySubject[i]), sText);
+            GUILayout.Label("탐험 " + data.expeditions + "회", sSmall);
+        }
+
+        void LogTab()
+        {
+            GUILayout.Label("<b>마스터에게 보낸 기록</b>  <size=15><color=#8FB8FF>실제 앱에서는 이 내용이 선생님 화면(구글 시트)으로 갑니다</color></size>", sText);
+            if (data.masterLog.Count == 0) GUILayout.Label("아직 보낸 기록이 없어요.", sSmall);
+            foreach (var s in data.masterLog) GUILayout.Label(s, sText);
+        }
+
+        void Tools(float vw)
+        {
+            var r = new Rect(vw - 330, VH - 330, 310, 270);
+            GUI.Box(r, GUIContent.none, sPanel);
+            GUILayout.BeginArea(new Rect(r.x + 12, r.y + 10, r.width - 24, r.height - 20));
+            testSpeed = GUILayout.Toggle(testSpeed, testSpeed ? "배속 켜짐 (1초 = 1분)" : "타이머 배속 (1초 = 1분)", sChip, GUILayout.Height(36));
+            if (GUILayout.Button("게이지 +100", sChip, GUILayout.Height(36))) { data.ledger.gauge = Mathf.Min(balance.gaugeCap, data.ledger.gauge + 100); Save(); }
+            if (GUILayout.Button("다음 날로 넘기기", sChip, GUILayout.Height(36))) { data.dayOffset++; RollDays(); goalDraft = 90; Toast("다음 날이에요. 남은 게이지는 그대로 이월됐어요."); }
+            if (GUILayout.Button("재료 세트 받기", sChip, GUILayout.Height(36))) { data.loadout.Add("copper", 20); data.loadout.Add("gel", 10); data.loadout.Add("clay", 10); Save(); }
+            if (GUILayout.Button("저장 지우고 처음부터", sChip, GUILayout.Height(36))) { PlayerPrefs.DeleteKey(SaveKey); data = new SaveData(); Load(); RollDays(); timer = TimerState.Idle; Toast("처음부터 다시 시작해요"); }
+            GUILayout.EndArea();
+        }
+    }
+}
