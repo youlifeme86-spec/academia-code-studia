@@ -25,7 +25,7 @@ export class Ui {
   /** Shows a card with the given HTML; buttons call actions by data-act. */
   modal(html, actions = {}, opts = {}) {
     this.actions = actions;
-    this.card.className = 'card' + (opts.wide ? ' wide' : '');
+    this.card.className = 'card' + (opts.wide ? ' wide' : '') + (opts.cls ? ' ' + opts.cls : '');
     this.card.innerHTML = html;
     this.modalEl.hidden = false;
     this.card.scrollTop = 0;

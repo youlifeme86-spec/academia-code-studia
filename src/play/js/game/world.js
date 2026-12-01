@@ -611,6 +611,7 @@ export class World {
           <div class="col">${this.offer.map((k, i) => `<button class="big" data-act="p${i}">${perkName(k)}</button>`).join('')}</div>`,
         Object.fromEntries(this.offer.map((k, i) => [`p${i}`, () => {
           const heal = applyPerk(this.perks, k);
+          const pc = (d.perkCounts ??= [0, 0, 0, 0, 0, 0]); pc[k] = (pc[k] ?? 0) + 1;
           if (k === Perk.Heart) this.maxHearts++;
           this.hearts = Math.min(this.maxHearts, this.hearts + heal);
           this.pendingLevelUps--; this.#close();

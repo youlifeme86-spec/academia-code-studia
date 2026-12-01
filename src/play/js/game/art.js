@@ -451,3 +451,74 @@ export const chestSprite = (open) => memo('giftchest' + open, () => {
   else chest(c, C(0xd04a6a), C(0xffd23d));
   return c.sprite(0.5, 0);
 });
+
+// ---------- 16x16 item icons for the bag, 도감 and skill screens ----------
+const TIER_RGB = { 0: 0xb08a5a, 1: 0xe08a3a, 2: 0x9aa6b8, rare: 0x6fb6ff, epic: 0xc38bff, legend: 0xffd24a, semi: 0x7fe0a0 };
+const SUBJ_RGB = { korean: 0xffd23d, english: 0x3ddc84, math: 0x3d8bff, science: 0xb36bff, social: 0xff8a3d, history: 0xff6a6a };
+
+function gem(c, rgb) {
+  const m = C(rgb), d = shade(m, 0.65), l = shade(m, 1.35);
+  for (let y = 0; y < 12; y++) { const w = y < 4 ? 2 + y * 2 : 10 - (y - 4); c.fill(8 - (w >> 1), 2 + y, Math.max(1, w), 1, y < 4 ? l : y < 8 ? m : d); }
+}
+function blade(c, rgb, gold) {
+  const m = C(rgb), l = shade(m, 1.4);
+  for (let i = 0; i < 9; i++) { c.fill(5 + i, 5 + i, 2, 2, m); c.set(6 + i, 6 + i, l); }
+  c.fill(3, 4, 5, 2, gold ? C(0xffd24a) : C(0x6b4520)); c.fill(4, 3, 2, 5, gold ? C(0xffd24a) : C(0x6b4520)); c.fill(1, 1, 3, 3, C(0x5a3a20));
+}
+function jacket(c, rgb) {
+  const m = C(rgb), d = shade(m, 0.7);
+  c.fill(3, 1, 10, 10, m); c.fill(1, 6, 2, 5, m); c.fill(13, 6, 2, 5, m); c.fill(7, 1, 2, 10, d); c.fill(5, 10, 6, 2, C(0xffd9b8)); c.fill(6, 11, 4, 1, d);
+}
+function collar(c, rgb) { const m = C(rgb); c.ellipse(8, 8, 6, 5, m); c.ellipse(8, 8, 4, 3, null); c.fill(7, 2, 2, 3, C(0xffd24a)); }
+function wing(c, rgb) {
+  const m = C(rgb), l = shade(m, 1.35);
+  for (let i = 0; i < 4; i++) { c.fill(2 + i * 3, 3 + i, 3, 9 - i * 2, i % 2 ? m : l); }
+  c.fill(1, 10, 3, 3, m); c.fill(13, 9, 2, 2, l);
+}
+function egg(c, rgb) { c.ellipse(8, 7.5, 5.5, 7, C(0xf4f1e8)); c.fill(5, 6, 2, 2, C(rgb)); c.fill(9, 9, 3, 2, C(rgb)); c.fill(8, 4, 2, 1, C(rgb)); c.fill(6, 12, 1, 1, C(0xffffff)); }
+function badge(c, rgb) { c.ellipse(8, 9, 6, 6, C(rgb)); c.ellipse(8, 9, 4, 4, shade(C(rgb), 1.3)); c.fill(4, 1, 3, 4, C(0xd04a6a)); c.fill(9, 1, 3, 4, C(0x3d8bff)); c.fill(7, 8, 2, 3, C(0xffffff)); }
+function cup(c) { const g = C(0xffd23d), d = C(0xd0a020); c.fill(4, 8, 8, 6, g); c.fill(2, 10, 2, 3, g); c.fill(12, 10, 2, 3, g); c.fill(7, 4, 2, 4, d); c.fill(4, 2, 8, 2, d); c.fill(5, 10, 2, 3, C(0xfff2b0)); }
+
+/** Item icon by id: materials, gear, cave treasures, pets, perks ('perk_0'..), 'trophy', 'unknown'. */
+export const icon = (id) => memo('icon:' + id, () => {
+  const c = new Pix(16, 16);
+  if (id.startsWith('crystal_')) gem(c, SUBJ_RGB[id.slice(8)] ?? 0x35e0ff);
+  else switch (id) {
+    case 'copper': gem(c, 0xe08a3a); break;
+    case 'iron': c.ellipse(8, 7, 6.5, 5.5, C(0x6a6e7c)); c.fill(5, 7, 2, 2, C(0xd8dce8)); c.fill(9, 5, 3, 2, C(0xb8c0cc)); c.fill(8, 9, 2, 1, C(0xd8dce8)); break;
+    case 'clay': c.ellipse(8, 6, 6.5, 4.5, C(0xb07a4a)); c.ellipse(7, 7, 3, 2, C(0xc8945a)); break;
+    case 'gel': c.ellipse(8, 6, 6, 5, C(0x5ad06a)); c.ellipse(6, 8, 2, 1.5, C(0xc8ffd0)); c.fill(6, 6, 1, 1, INK); c.fill(10, 6, 1, 1, INK); break;
+    case 'boss_essence': c.ellipse(8, 8, 6, 6, C(0x8a4ad0)); c.ellipse(8, 8, 4, 4, C(0xc38bff)); c.ellipse(7, 9, 1.5, 1.5, C(0xffffff)); break;
+    case 'dirt': case 'stone': c.ellipse(8, 6, 6, 4.5, C(id === 'dirt' ? 0x8a6a4a : 0x8a8e9c)); break;
+    case 'training_blade': blade(c, 0xc8a070); break;
+    case 'copper_blade': blade(c, 0xe08a3a); break;
+    case 'iron_blade': blade(c, 0xc8d0dc); break;
+    case 'uniform': jacket(c, 0x3a4a8a); break;
+    case 'copper_armor': jacket(c, 0xc0703a); break;
+    case 'iron_armor': jacket(c, 0x8a93a6); break;
+    case 'pet_ribbon': c.fill(3, 8, 10, 3, C(0xd04a6a)); c.fill(6, 5, 4, 8, C(0xe86a8a)); c.fill(7, 8, 2, 3, C(0xffd24a)); break;
+    case 'gel_collar': collar(c, 0x5ad06a); break;
+    case 'iron_collar': collar(c, 0x9aa6b8); break;
+    case 'old_pick': case 'copper_pick': {
+      const h = id === 'old_pick' ? 0x8a8e9c : 0xe08a3a;
+      for (let i = 0; i < 10; i++) c.fill(3 + i, 2 + i, 2, 1, C(0x8a5a30));
+      c.fill(5, 10, 9, 2, C(h)); c.fill(4, 9, 2, 2, C(h)); c.fill(13, 9, 2, 2, C(h)); break;
+    }
+    case 'drone': c.ellipse(8, 7, 6, 4, C(0x9aa6b8)); c.fill(5, 7, 6, 2, C(0x35e0ff)); c.fill(2, 12, 5, 1, C(0x6a6e7c)); c.fill(9, 12, 5, 1, C(0x6a6e7c)); c.fill(7, 10, 2, 2, C(0x6a6e7c)); break;
+    case 'perk_0': blade(c, 0xff6a6a); break;
+    case 'perk_1': c.fill(5, 4, 5, 9, C(0x8a5ad0)); c.fill(5, 2, 9, 3, C(0x8a5ad0)); c.fill(1, 8, 3, 1, C(0xffffff)); c.fill(1, 11, 3, 1, C(0xffffff)); break;
+    case 'perk_2': c.ellipse(5.5, 10, 3.5, 3.5, C(0xff5a6a)); c.ellipse(10.5, 10, 3.5, 3.5, C(0xff5a6a)); for (let y = 2; y < 10; y++) c.fill(8 - (y - 2), y, 2 + (y - 2) * 2, 1, C(0xff5a6a)); break;
+    case 'perk_3': c.ellipse(8, 8, 6.5, 6.5, C(0x35e0ff, 120)); c.ellipse(8, 8, 4, 4, C(0x35e0ff)); c.ellipse(7, 9, 1.5, 1.5, C(0xffffff)); break;
+    case 'perk_4': c.fill(2, 7, 12, 2, C(0xffd24a)); c.fill(1, 6, 2, 4, C(0xffd24a)); c.fill(13, 6, 2, 4, C(0xffd24a)); c.fill(7, 2, 2, 12, C(0xffe07a)); break;
+    case 'perk_5': c.fill(6, 2, 4, 12, C(0x7fe08a)); c.fill(2, 6, 12, 4, C(0x7fe08a)); c.fill(7, 3, 2, 10, C(0xc8ffd0)); break;
+    case 'trophy': cup(c); break;
+    case 'unknown': c.fill(5, 12, 6, 2, C(0x8a7458)); c.fill(10, 8, 2, 4, C(0x8a7458)); c.fill(7, 6, 3, 2, C(0x8a7458)); c.fill(7, 3, 2, 2, C(0x8a7458)); break;
+    default: {
+      // cave treasures: "<type>:<tier>"
+      const [type, tier] = id.split(':'), rgb = TIER_RGB[tier] ?? 0xcccccc;
+      if (type === 'wing') wing(c, rgb); else if (type === 'egg') egg(c, rgb); else if (type === 'weapon') blade(c, rgb, tier === 'legend'); else if (type === 'badge') badge(c, rgb); else gem(c, rgb);
+    }
+  }
+  if (id !== 'unknown') c.outline(INK);
+  return c.sprite(0.5, 0);
+});

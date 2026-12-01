@@ -5,6 +5,7 @@ import { SUBJECT_COUNT, subjectName, zeroSubjects } from '../core/subjects.js';
 import * as Ledger from '../core/ledger.js';
 import { newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName, countOf, addMat, canCraft, craft, gearScore, canUnlockNext, formatMinutes, engravingOf } from '../core/gear.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
+import { perkName } from '../core/perks.js';
 import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, selfNeedsAccept, selfTitle, completeByTimer, canAddSelf } from '../core/dailyQuests.js';
 import { WEEKLY_BOSS, bossForRegion } from '../core/bosses.js';
 import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss } from '../core/gradeCave.js';
@@ -22,6 +23,15 @@ const WEEK0 = Date.UTC(2026, 0, 5);   // a Monday
 export const HOME_NAME = '나의 아지트';
 const ROOM_TABS = ['방', '오늘 할 일', '작업대', '가방', '트로피', '도감', '기록'];
 const SPOT_TAB = { desk: 1, bench: 2, chest: 3, shelf: 4, books: 5, pet: 5, calendar: 6 };
+const TIER_KEY = { 레어: 'rare', 에픽: 'epic', 레전드: 'legend', 준레어: 'semi' };
+const MAT_DESC = {
+  copper: '숲길 바위와 상자에서 나오는 기본 광석. 1등급 장비 재료.', iron: '2지역과 숲길 위쪽에서 나오는 단단한 광석. 2등급 장비 재료.',
+  clay: '부서진 바위에서 나와요. 재킷과 곡괭이에 써요.', gel: '노이즈 슬라임이 떨어뜨리는 말랑한 젤.', boss_essence: '보스를 쓰러뜨려야 얻는 정수. 2등급 장비에 꼭 필요해요.',
+};
+const PERK_INFO = [
+  { kind: '공격', desc: '공격력이 1 올라가요.' }, { kind: '이동', desc: '이동 속도가 15% 빨라져요.' }, { kind: '생존', desc: '최대 하트가 1 늘고 1 회복해요.' },
+  { kind: '공격', desc: '몸 주위를 도는 집중 구슬이 생겨 닿는 몬스터를 공격해요. 최대 3개.' }, { kind: '공격', desc: '공격이 닿는 거리가 25% 늘어요.' }, { kind: '생존', desc: '하트를 2개 회복해요.' },
+];
 const LAB_TABS = ['차이안', '공지', '업데이트', '출석 선물', '랭킹 · 업적', '친구 메시지', '오늘 숙제'];
 
 function freshSave() {
@@ -556,30 +566,104 @@ export class AcademiaApp {
 
   #trophyTab() {
     const D = this.data;
-    const tro = D.trophies.map((t) => `<li>🏆 <b>${esc(t.title)}</b> <small class="dim">${t.day}</small></li>`).join('');
-    const tre = D.treasures.map((t) => `<li><b class="tier-${t.grade === '레전드' ? 'legend' : t.grade === '에픽' ? 'epic' : t.grade === '준레어' ? 'semi' : 'rare'}">${esc(t.name)}</b> <small>${esc(t.grade)} ${CAVE.typeNames[t.type]}</small><br><small class="eng">${esc(t.desc)}</small></li>`).join('');
-    return `<h3>성적 상승 트로피 <small class="info">지난 시험보다 ${CAVE.riseNeed}점 이상 오르고 준레어 던전을 깨면 받아요</small></h3>
-      ${tro ? `<ul class="plain">${tro}</ul>` : '<p class="dim">아직 없어요. 장식장이 비어 있어요.</p>'}
-      <h3>시험의 동굴 보물 <small class="info">점수가 새겨진 레어 아이템</small></h3>
-      ${tre ? `<ul class="plain">${tre}</ul>` : '<p class="dim">아직 없어요. 시험이 끝나고 선생님이 점수를 인증하면 마을 왼쪽 위 동굴이 열려요.</p>'}`;
+    const tro = D.trophies.map((t, i) => ({ key: 'tro:' + i, icon: 'trophy', info: { icon: 'trophy', title: '성적 상승 트로피', sub: t.title, desc: `지난 시험보다 ${CAVE.riseNeed}점 이상 올라서 받은 트로피.`, lines: [['받은 날', t.day, 'v']] } }));
+    const tre = D.treasures.map((t, i) => { const info = this.#treasureInfo(t); return { key: 'trt:' + i, icon: info.icon, tier: TIER_KEY[t.grade], info }; });
+    return `<div class="parch-panel"><h3>성적 상승 트로피 <small>지난 시험보다 ${CAVE.riseNeed}점 이상 오르고 준레어 던전을 깨면 받아요</small></h3>
+      ${this.#slots(tro, '아직 없어요. 장식장이 비어 있어요.')}
+      <h3>시험의 동굴 보물 <small>점수가 새겨진 레어 아이템</small></h3>
+      ${this.#slots(tre, '아직 없어요. 시험이 끝나고 선생님이 점수를 인증하면 마을 왼쪽 위 동굴이 열려요.')}</div>`;
+  }
+
+  // ---------- icon grids: bag, 도감, skills ----------
+
+  #iconUrl(id) { return ((this.iconUrls ??= {})[id] ??= Art.icon(id).img.toDataURL()); }
+
+  /**
+   * A grid of square slots. Each item: {key, icon, count?, locked?, tier?, on?, info:{title, sub, desc, lines:[[label, value, cls]]}}.
+   * Tapping a slot opens its info card.
+   */
+  #slots(items, empty = '') {
+    if (!items.length) return `<p class="dim">${empty}</p>`;
+    this.info ??= {};
+    return `<div class="slots">${items.map((it) => {
+      this.info[it.key] = it.locked ? null : it.info;
+      return `<button class="slot ${it.locked ? 'locked' : ''} ${it.on ? 'on' : ''} ${it.tier ? 'tier-b-' + it.tier : ''}" data-act="info" data-v="${esc(it.key)}" ${it.locked ? 'aria-label="잠김"' : `aria-label="${esc(it.info.title)}"`}>
+        <img src="${this.#iconUrl(it.locked ? 'unknown' : it.icon)}" alt="">${it.count ? `<b>${it.count}</b>` : ''}</button>`;
+    }).join('')}</div>`;
+  }
+
+  /** The detail card of a slot (pixel parchment look). */
+  #infoCard(key) {
+    const it = this.info?.[key];
+    if (!it) { this.toast('아직 얻지 못했어요'); return; }
+    this.ui.modal(`<div class="ihead"><img src="${this.#iconUrl(it.icon)}" alt=""><div><b>${esc(it.title)}</b>${it.sub ? `<br><small>${esc(it.sub)}</small>` : ''}</div></div>
+      ${it.desc ? `<p>${esc(it.desc)}</p>` : ''}
+      ${it.lines?.length ? `<ul>${it.lines.map(([k, v, cls]) => `<li>${esc(k)} <span class="${cls ?? 'v'}">${esc(String(v))}</span></li>`).join('')}</ul>` : ''}
+      <button class="close" data-act="close">닫기</button>`, { close: () => this.ui.closeModal() }, { cls: 'parch' });
+  }
+
+  #gearInfo(it, extra = []) {
+    return { icon: it.id, title: it.name, sub: `${SLOT_NAMES[it.slot]} · ${it.tier}등급`, desc: it.desc, lines: extra };
+  }
+
+  #treasureInfo(t) {
+    const tier = TIER_KEY[t.grade] ?? 'rare';
+    return { icon: `${t.type}:${tier}`, title: t.name, sub: `${t.grade} ${CAVE.typeNames[t.type]}`, desc: t.desc, lines: [['얻은 날', t.day, 'v']] };
+  }
+
+  #bagTab() {
+    const D = this.data, lo = D.loadout, L = D.ledger;
+    const mats = Object.entries(lo.mats).filter(([, n]) => n > 0).map(([id, n]) => ({
+      key: 'mat:' + id, icon: id, count: n,
+      info: { icon: id, title: materialName(id), sub: '재료', desc: MAT_DESC[id] ?? (id.startsWith('crystal_') ? '그 과목을 공부한 날 숲에서 더 많이 나오는 결정. 특별한 장비에 써요.' : ''), lines: [['가진 개수', n, 'v']] },
+    }));
+    const eqIds = new Set(lo.equipped);
+    const gear = [...STARTER.map((s) => ({ id: s.id, engraving: '처음부터 가진 장비', madeOn: '' })), ...lo.owned].map((g, i) => {
+      const it = findItem(g.id);
+      return { key: `gear:${i}`, icon: g.id, on: eqIds.has(g.id), info: this.#gearInfo(it, [['장착', eqIds.has(g.id) ? '장착 중' : '가방', eqIds.has(g.id) ? 'ok' : 'v'], ...(g.madeOn ? [['만든 날', g.madeOn, 'v']] : []), ['새겨진 기록', g.engraving, 'eng']]) };
+    });
+    const tre = D.treasures.map((t, i) => ({ key: 'tre:' + i, icon: '', tier: TIER_KEY[t.grade], info: this.#treasureInfo(t) })).map((x) => ({ ...x, icon: x.info.icon }));
+    const study = L.totalBySubject.map((m, i) => (m > 0 ? `<li>${subjectName(i)} ${formatMinutes(m)}</li>` : '')).join('');
+    return `<div class="parch-panel"><h3>재료</h3>${this.#slots(mats, '아직 재료가 없어요. 공부해서 게이지를 채우고 탐험을 떠나요.')}
+      <h3>장비 <small>초록 테두리 = 장착 중</small></h3>${this.#slots(gear)}
+      <h3>보물</h3>${this.#slots(tre, '시험의 동굴에서 얻은 보물이 여기에 들어와요.')}</div>
+      <h3>지금까지 공부한 시간</h3>${study ? `<ul class="plain">${study}</ul>` : '<p class="dim">아직 없어요.</p>'}
+      <p class="dim">탐험 ${D.expeditions}회</p>`;
   }
 
   #dexTab() {
-    const D = this.data, lo = D.loadout;
-    const ownedIds = new Set([...STARTER.map((s) => s.id), ...lo.owned.map((g) => g.id)]);
-    const gear = [...STARTER, ...RECIPES.map((r) => r.output)].map((it) => ownedIds.has(it.id)
-      ? `<li><b>${esc(it.name)}</b> <small>${SLOT_NAMES[it.slot]} ${it.tier}등급</small> <small class="dim">${esc(it.desc)}</small></li>`
-      : `<li class="dim">??? <small>${SLOT_NAMES[it.slot]} ${it.tier}등급 · 작업대에서 만들 수 있어요</small></li>`).join('');
+    const D = this.data, lo = D.loadout, sub = this.dexTab ?? 0;
+    const tabs = ['펫', '장비', '보물', '스킬', '던전 가이드'];
+    const nav = `<div class="chips">${tabs.map((t, i) => `<button class="chip ${sub === i ? 'on' : ''}" data-act="dex" data-v="${i}">${t}</button>`).join('')}</div>`;
     const gotNames = new Set(D.treasures.map((t) => t.name));
-    const caveItems = CAVE.subjects.flatMap((s) => CAVE.tiers.map((t) => ({ name: CAVE.rewardBySubject[s].names[t.key], how: `${subjectName(s)} ${t.min}점${t.min < 100 ? '대' : ''} · ${t.name}` })))
-      .concat(CAVE.subjects.map((s) => ({ name: CAVE.semiNames[s], how: `${subjectName(s)} ${CAVE.riseNeed}점 이상 상승 · 준레어` })))
-      .map((c) => `<li class="${gotNames.has(c.name) ? '' : 'dim'}">${gotNames.has(c.name) ? `<b>${esc(c.name)}</b>` : '???'} <small>${c.how}</small></li>`).join('');
-    const pets = PETS.map((p) => { const got = !p.egg || gotNames.has(p.name); return `<li class="${got ? '' : 'dim'}">${got ? `<b>${esc(p.name)}</b>` : '??? 알'} <small>${esc(p.from)}</small>${got ? `<br><small class="dim">${esc(p.desc)}</small>` : ''}</li>`; }).join('');
-    const guide = DUNGEON_GUIDE.map((g) => `<li><b>${esc(g.name)}</b><br><small>위치: ${esc(g.where)} · 열리는 조건: ${esc(g.open)} · 얻는 것: ${esc(g.drop)}</small></li>`).join('');
-    return `<h3>펫 도감</h3><ul class="plain">${pets}</ul>
-      <h3>장비 도감</h3><ul class="plain">${gear}</ul>
-      <h3>시험의 동굴 보물 도감</h3><ul class="plain">${caveItems}</ul>
-      <h3>던전 가이드</h3><ul class="plain">${guide}</ul>`;
+    let body = '', count = '';
+    if (sub === 0) {
+      const items = PETS.map((p) => { const got = !p.egg || gotNames.has(p.name); const tier = p.id.endsWith('legend') ? 'legend' : p.id.endsWith('epic') ? 'epic' : 'rare';
+        return { key: 'pet:' + p.id, icon: p.egg ? `egg:${tier}` : 'drone', locked: !got, info: { icon: p.egg ? `egg:${tier}` : 'drone', title: p.name, sub: p.egg ? '펫 알' : '파트너', desc: p.desc, lines: [['얻는 곳', p.from, 'v']] } }; });
+      count = `${items.filter((x) => !x.locked).length}/${items.length}`; body = this.#slots(items);
+    } else if (sub === 1) {
+      const own = new Set([...STARTER.map((s) => s.id), ...lo.owned.map((g) => g.id)]);
+      const items = [...STARTER, ...RECIPES.map((r) => r.output)].map((it) => { const r = RECIPES.find((x) => x.output.id === it.id);
+        return { key: 'dg:' + it.id, icon: it.id, locked: !own.has(it.id), info: this.#gearInfo(it, r ? [['재료', r.inputs.map(([id, n]) => `${materialName(id)} ${n}`).join(', '), 'v']] : [['얻는 곳', '처음부터 가지고 있어요', 'v']]) }; });
+      count = `${items.filter((x) => !x.locked).length}/${items.length}`; body = this.#slots(items) + '<p class="dim small">? 칸은 아직 만들지 않은 장비예요. 작업대에서 만들면 열려요.</p>';
+    } else if (sub === 2) {
+      const items = CAVE.subjects.flatMap((s) => CAVE.tiers.map((t) => ({ s, name: CAVE.rewardBySubject[s].names[t.key], type: CAVE.rewardBySubject[s].type, tier: t.key, grade: t.name, how: `${subjectName(s)} ${t.min}점${t.min < 100 ? '대' : ''}` })))
+        .concat(CAVE.subjects.map((s) => ({ s, name: CAVE.semiNames[s], type: 'badge', tier: 'semi', grade: '준레어', how: `${subjectName(s)} ${CAVE.riseNeed}점 이상 상승` })))
+        .map((x) => { const got = D.treasures.find((t) => t.name === x.name);
+          return { key: 'dt:' + x.name, icon: `${x.type}:${x.tier}`, tier: got ? x.tier : '', locked: !got, info: got ? this.#treasureInfo(got) : null }; });
+      count = `${items.filter((x) => !x.locked).length}/${items.length}`;
+      body = this.#slots(items) + '<p class="dim small">국어 = 날개, 영어 = 펫 알, 수학 = 무기, 10점 이상 상승 = 준레어 장신구. 얻으면 그 시험 점수가 새겨져요.</p>';
+    } else if (sub === 3) {
+      const pc = D.perkCounts ?? [];
+      const col = (ids) => `<div class="tcol">${ids.map((k, i) => `${i ? '<i class="tline"></i>' : ''}<button class="slot ${pc[k] ? 'on' : ''}" data-act="info" data-v="perk:${k}"><img src="${this.#iconUrl('perk_' + k)}" alt=""></button>`).join('')}</div>`;
+      this.info ??= {};
+      PERK_INFO.forEach((p, k) => { this.info['perk:' + k] = { icon: 'perk_' + k, title: perkName(k), sub: p.kind, desc: p.desc, lines: [['지금까지 고른 횟수', pc[k] ?? 0, 'v'], ['유지', '이번 탐험 동안', 'v']] }; });
+      body = `<div class="parch-panel skilltree"><div class="ttl">스킬</div><div class="tree">${col([0, 4])}${col([1, 3])}${col([2, 5])}</div></div>
+        <p class="dim small">탐험에서 몬스터를 잡아 레벨이 오르면 세 가지 중 하나를 골라요. 고른 스킬은 그 탐험 동안만 유지되고, 오래 남는 힘은 장비예요.</p>`;
+    } else {
+      body = `<ul class="plain">${DUNGEON_GUIDE.map((g) => `<li><b>${esc(g.name)}</b><br><small>위치: ${esc(g.where)} · 열리는 조건: ${esc(g.open)} · 얻는 것: ${esc(g.drop)}</small></li>`).join('')}</ul>`;
+    }
+    return `${nav}<div class="parch-panel"><h3>${tabs[sub]} 도감 ${count ? `<small>${count}</small>` : ''}</h3>${body}</div>`;
   }
   #workbenchTab() {
     const lo = this.data.loadout, score = gearScore(lo, this.balance);
@@ -598,16 +682,6 @@ export class AcademiaApp {
       <h3>제작</h3>${recipes}`;
   }
 
-  #bagTab() {
-    const D = this.data, lo = D.loadout, L = D.ledger;
-    const mats = Object.entries(lo.mats).filter(([, n]) => n > 0).map(([id, n]) => `<li>${materialName(id)} <b>x${n}</b></li>`).join('');
-    const gear = lo.owned.map((g) => `<li>${esc(findItem(g.id).name)} <small class="eng">${esc(g.engraving)}</small> <small>· ${g.madeOn}</small></li>`).join('');
-    const study = L.totalBySubject.map((m, i) => (m > 0 ? `<li>${subjectName(i)} ${formatMinutes(m)}</li>` : '')).join('');
-    return `<h3>재료</h3>${mats ? `<ul class="plain grid">${mats}</ul>` : '<p class="dim">아직 재료가 없어요. 공부해서 게이지를 채우고 탐험을 떠나요.</p>'}
-      <h3>만든 장비</h3>${gear ? `<ul class="plain">${gear}</ul>` : '<p class="dim">아직 없어요.</p>'}
-      <h3>지금까지 공부한 시간</h3>${study ? `<ul class="plain">${study}</ul>` : '<p class="dim">아직 없어요.</p>'}
-      <p class="dim">탐험 ${D.expeditions}회</p>`;
-  }
 
   #logTab() {
     const log = this.data.masterLog.map((s) => `<li>${esc(s)}</li>`).join('');
@@ -628,7 +702,9 @@ export class AcademiaApp {
         else this.#leaveHouse();
       },
       tab: (el) => { this.tab = +el.dataset.v; r(); },
-      spot: (el) => { this.tab = SPOT_TAB[el.dataset.v] ?? 0; r(); },
+      spot: (el) => { this.tab = SPOT_TAB[el.dataset.v] ?? 0; if (el.dataset.v === 'pet') this.dexTab = 0; if (el.dataset.v === 'books') this.dexTab = 1; r(); },
+      dex: (el) => { this.dexTab = +el.dataset.v; r(); },
+      info: (el) => this.#infoCard(el.dataset.v),
       tools: () => this.#openTools(),
       gminus: () => { this.goalDraft = clampGoal(this.goalDraft - b.goalStep, b); r(); },
       gplus: () => { this.goalDraft = clampGoal(this.goalDraft + b.goalStep, b); r(); },

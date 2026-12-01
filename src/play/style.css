@@ -145,3 +145,32 @@ ul.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 
 .card ul.ach li { margin: 0.15rem 0; } .card ul.ach li:not(.done) { opacity: 0.55; }
 .card ul.msgs li { margin: 0.25rem 0; }
 .card input#msg { flex: 1; min-width: 10rem; }
+
+/* ---------- pixel parchment panels: bag, 도감, skills, item cards (v1.3) ---------- */
+.parch-panel { background: #c9a978; color: #3a2a1a; border: 3px solid #6b4a2a; border-radius: 0.5rem; box-shadow: inset 0 0 0 3px #e0c595; padding: 0.4rem 0.8rem 0.8rem; margin: 0.6rem 0; }
+.parch-panel h3 { color: #3a2a1a; } .parch-panel h3 small, .parch-panel small { color: #6b4a2a; } .parch-panel .dim { color: #6b4a2a; }
+.parch-panel .chip { background: #a88a5c; border-color: #6b4a2a; color: #2a1e10; } .parch-panel .chip.on { background: #6fbf4a; color: #10200a; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.6rem, 1fr)); gap: 0.45rem; max-width: 36rem; }
+.slot { position: relative; aspect-ratio: 1; padding: 0.35rem; background: #b39364; border: 2px solid #8a6a42; border-radius: 0.5rem; min-height: 0; }
+.slot:hover { background: #bfa070; } .slot:active { background: #d4b884; }
+.slot img { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+.slot b { position: absolute; right: 0.2rem; bottom: 0.05rem; font-size: 0.8rem; color: #fff; text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
+.slot.on { border-color: #3fe04a; box-shadow: 0 0 0 2px #3fe04a; }
+.slot.locked img { opacity: 0.7; }
+.slot.tier-b-rare { border-color: #4a8ad0; } .slot.tier-b-epic { border-color: #9a5ad0; } .slot.tier-b-legend { border-color: #e0a820; box-shadow: 0 0 0.5rem #ffd24a; } .slot.tier-b-semi { border-color: #4ab070; }
+.skilltree { max-width: 20rem; }
+.skilltree .ttl { background: #8a6a42; color: #fff2d8; text-align: center; border-radius: 1rem; padding: 0.3rem; margin: 0.3rem 0 0.7rem; font-weight: 700; }
+.skilltree .tree { display: flex; justify-content: space-around; }
+.skilltree .tcol { display: flex; flex-direction: column; align-items: center; width: 4.2rem; }
+.skilltree .slot { width: 4rem; }
+.skilltree .tline { width: 3px; height: 1.2rem; background: #6b4a2a; }
+#modal .card.parch { background: #c9a978; border: 3px solid #6b4a2a; box-shadow: inset 0 0 0 3px #e0c595, 0 10px 40px rgba(0,0,0,0.5); width: min(26rem, 100%); color: #f4ead8; padding: 0.8rem; }
+#modal .card.parch > :not(.close) { background: #4a3d30; margin: 0; padding: 0.5rem 0.9rem; }
+#modal .card.parch .ihead { display: flex; gap: 0.8rem; align-items: center; border-radius: 0.5rem 0.5rem 0 0; padding-top: 0.9rem; }
+#modal .card.parch .ihead img { width: 4.2rem; height: 4.2rem; image-rendering: pixelated; background: #f0d8b8; border-radius: 0.4rem; padding: 0.3rem; }
+#modal .card.parch .ihead b { font-size: 1.15rem; } #modal .card.parch .ihead small { color: #d8c0a0; }
+#modal .card.parch ul { list-style: none; border-radius: 0 0 0.5rem 0.5rem; padding-bottom: 0.9rem; }
+#modal .card.parch ul li::before { content: '▪ '; color: #d8c0a0; }
+#modal .card.parch ul li { margin: 0.25rem 0; } #modal .card.parch .v { color: #6fb6ff; font-weight: 700; } #modal .card.parch .ok { color: #7cffb2; font-weight: 700; } #modal .card.parch .eng { color: #ffd24a; }
+#modal .card.parch p:last-of-type:not(:has(+ ul)) { border-radius: 0 0 0.5rem 0.5rem; padding-bottom: 0.9rem; }
+#modal .card.parch .close { width: 100%; margin-top: 0.8rem; background: #efe4cc; color: #6b5a44; border: 2px solid #8a6a42; border-radius: 1.2rem; font-size: 1.1rem; }
