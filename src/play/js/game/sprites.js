@@ -1,28 +1,53 @@
-// Optional sprite sheets exported from Unity (menu: Academia → 웹용 스프라이트 시트 만들기).
-// Put <name>.png + <name>.json in assets/sprites/ and list the name in assets/sprites/sheets.json,
-// e.g. ["player"]. Missing files are fine: the code-drawn art is used instead.
+// Optional sprite sheets.
+//  - Unity/SPUM export (menu: Academia → 웹용 스프라이트 시트 만들기): <name>.png + <name>.json, listed as "name".
+//  - sprite-gen output (github.com/aldegad/sprite-gen): a folder with sprite-sheet-alpha.png + manifest.json,
+//    listed as {"name", "dir", "frameWorld"} — frameWorld = how many world tiles one cell covers.
+// Everything is listed in assets/sprites/sheets.json. Missing files are fine: the code-drawn art is used instead.
 
-/** Loaded sheets by name: {img, meta}. */
+/** Loaded sheets by name: {img, meta}. meta: {frameW, frameH, fps, frameWorld, pivotX, pivotY, facesLeft, scale?, anims:{name:{row, frames, fps?}}} */
 export const sheets = {};
+
+/**
+ * Turns a sprite-gen manifest.json into the meta shape above.
+ * sprite-gen draws characters facing right, standing on the cell's bottom margin.
+ * @param {object} man manifest.json
+ * @param {{frameWorld?:number}} entry the sheets.json entry
+ */
+export function metaFromGen(man, entry = {}) {
+  const a = man.animation, anims = {};
+  for (const [name, r] of Object.entries(a.rows)) anims[name] = { row: r.row, frames: r.frames, fps: r.fps, loop: r.loop };
+  if (anims.walk && !anims.run) anims.run = anims.walk;
+  const margin = man.cell?.safe_margin_y ?? man.cell?.safe_margin ?? Math.round(a.cellHeight * 0.094);
+  return {
+    frameW: a.cellWidth, frameH: a.cellHeight, fps: anims.idle?.fps ?? 8, scale: 1,
+    frameWorld: entry.frameWorld ?? 1.3, pivotX: 0.5, pivotY: margin / a.cellHeight, facesLeft: false, anims,
+  };
+}
 
 /** Loads every sheet listed in assets/sprites/sheets.json (quietly skips anything missing). */
 export async function loadSheets(base = 'assets/sprites/') {
-  let names = [];
-  try { const r = await fetch(base + 'sheets.json', { cache: 'no-cache' }); if (r.ok) names = await r.json(); } catch { return; }
-  await Promise.all(names.map(async (n) => {
+  let list = [];
+  try { const r = await fetch(base + 'sheets.json', { cache: 'no-cache' }); if (r.ok) list = await r.json(); } catch { return; }
+  await Promise.all(list.map(async (e) => {
     try {
-      const meta = await (await fetch(`${base}${n}.json`, { cache: 'no-cache' })).json();
-      const img = new Image(); img.src = `${base}${n}.png`;
+      const gen = typeof e === 'object', name = gen ? e.name : e;
+      const meta = gen ? metaFromGen(await (await fetch(`${base}${e.dir}/manifest.json`, { cache: 'no-cache' })).json(), e)
+        : await (await fetch(`${base}${name}.json`, { cache: 'no-cache' })).json();
+      const img = new Image(); img.src = gen ? `${base}${e.dir}/sprite-sheet-alpha.png` : `${base}${name}.png`;
       await img.decode();
-      sheets[n] = { img, meta };
+      sheets[name] = { img, meta };
     } catch { /* keep the code-drawn art */ }
   }));
 }
 
-/** Source rectangle of an animation frame: [sx, sy, sw, sh], or null when the sheet or animation is missing. */
+/**
+ * Source rectangle of an animation frame: [sx, sy, sw, sh], or null when the sheet or animation is missing.
+ * Clips with loop:false hold their last frame.
+ */
 export function frameRect(sheet, anim, t) {
   const m = sheet.meta, a = m.anims[anim] ?? m.anims.idle ?? Object.values(m.anims)[0];
   if (!a) return null;
-  const f = Math.floor(t * m.fps) % a.frames;
+  const n = Math.floor(Math.max(0, t) * (a.fps ?? m.fps));
+  const f = a.loop === false ? Math.min(n, a.frames - 1) : n % a.frames;
   return [f * m.frameW, a.row * m.frameH, m.frameW, m.frameH];
 }

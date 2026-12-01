@@ -1,1 +1,7 @@
-["player"]
+[
+  "player",
+  { "name": "noise_slime", "dir": "gen/noise_slime", "frameWorld": 1.25 },
+  { "name": "sleepy_bat", "dir": "gen/sleepy_bat", "frameWorld": 1.3 },
+  { "name": "phone_king", "dir": "gen/phone_king", "frameWorld": 4.6 },
+  { "name": "word_pet", "dir": "gen/word_pet", "frameWorld": 1.25 }
+]

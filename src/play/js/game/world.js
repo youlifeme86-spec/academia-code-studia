@@ -23,6 +23,15 @@ import { esc } from './ui.js';
 /** Unity sheets are drawn this many times their Unity size (a SPUM unit is ~0.7 of a map cell). A sheet's JSON may set its own "scale". */
 const SHEET_SCALE = 1.9;
 
+/** CSS filter turning a sheet drawn at baseHue (degrees) into the hue of rgb (0xRRGGBB). */
+function hueShift(rgb, baseHue) {
+  const r = (rgb >> 16 & 255) / 255, g = (rgb >> 8 & 255) / 255, b = (rgb & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (d < 0.05) return 'saturate(0.2)';
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  return `hue-rotate(${Math.round(h - baseHue)}deg)`;
+}
+
 const VILLAGER_LINES = [
   '오늘도 공부하러 왔구나! 마을 가운데 모닥불 앞에서 타이머를 돌리면 포커스 게이지가 차.',
   '게이지가 30 넘으면 오른쪽 길 원판에서 숲길 탐험을 떠날 수 있어.',
@@ -701,11 +710,11 @@ export class World {
   }
 
   /** Draws a frame of a Unity-exported sheet with its feet at (x, y). */
-  #sheetSprite(sheet, anim, x, y, faceLeft, alpha, t = this.animT) {
+  #sheetSprite(sheet, anim, x, y, faceLeft, alpha, t = this.animT, filter = '') {
     const r = frameRect(sheet, anim, t); if (!r) return;
     const m = sheet.meta, size = m.frameWorld * (m.scale ?? SHEET_SCALE) * this.ts, [sx, sy] = this.#toScreen(x, y), ctx = this.ctx;
     const flip = m.facesLeft ? !faceLeft : faceLeft;
-    ctx.save(); ctx.globalAlpha = alpha;
+    ctx.save(); ctx.globalAlpha = alpha; if (filter) ctx.filter = filter;
     if (flip) { ctx.translate(sx, 0); ctx.scale(-1, 1); ctx.translate(-sx, 0); }
     ctx.drawImage(sheet.img, r[0], r[1], r[2], r[3], sx - m.pivotX * size, sy - (1 - m.pivotY) * size, size, size);
     ctx.restore();
@@ -756,9 +765,15 @@ export class World {
         case MonsterKind.Golem: spr = Art.golem(s.alt ? 1 : 0); break;
         default: spr = Art.slime(s.rgb, s.alt);
       }
+      // sprite-gen sheets (assets/sprites/gen) replace the code art when loaded; slimes keep their subject colour by a hue shift
+      const gen = s.kind === MonsterKind.Bat ? sheets.sleepy_bat : s.kind === MonsterKind.Slime ? sheets.noise_slime : null;
       add(s.b.y, () => {
         this.#sprite(Art.shadowBlob(), s.b.x, s.b.y - foot);
-        this.#sprite(spr, s.b.x, s.b.y - foot + s.lift, false, 1, s.hurtT > 0 ? HURT : null);
+        if (gen) {
+          const hurt = s.hurtT > 0 && Math.floor(this.animT * 20) % 2 === 0;
+          this.#sheetSprite(gen, 'walk', s.b.x, s.b.y - foot - 0.12 + s.lift * 0.5, this.player.x < s.b.x, hurt ? 0.45 : 1, this.animT + (s.phase ??= Math.random()),
+            s.kind === MonsterKind.Slime ? hueShift(s.rgb, 170) : '');
+        } else this.#sprite(spr, s.b.x, s.b.y - foot + s.lift, false, 1, s.hurtT > 0 ? HURT : null);
       });
     }
     for (const sh of this.shots) add(sh.y, () => this.#sprite(Art.spore(), sh.x, sh.y + 0.3));
@@ -770,7 +785,12 @@ export class World {
         const sh = Art.shadowBlob(), k = this.ts / 16, [sx, sy] = this.#toScreen(bb.x, bb.y - 1);
         ctx.drawImage(sh.img, sx - sh.w * 1.6 * k, sy - sh.h * 1.6 * k, sh.w * 3.2 * k, sh.h * 3.2 * k); ctx.restore();
         const warn = this.bossState === 2 && Math.floor(this.animT * 12) % 2 === 0;
-        this.#sprite(Art.boss(this.boss.kind, open), bb.x, bb.y - 1 + this.hop, flip, 1,
+        if (this.boss.kind === 0 && sheets.phone_king) {
+          const atk = this.bossState === 2 || this.bossState === 3;
+          this.#sheetSprite(sheets.phone_king, atk ? 'attack' : 'idle', bb.x, bb.y - 1.25 + this.hop, p.x < bb.x,
+            this.bossFlash > 0 && Math.floor(this.animT * 20) % 2 === 0 ? 0.5 : 1, atk ? (this.bossAtkT ??= this.animT, this.animT - this.bossAtkT) : (this.bossAtkT = null, this.animT),
+            warn ? 'brightness(1.6)' : '');
+        } else this.#sprite(Art.boss(this.boss.kind, open), bb.x, bb.y - 1 + this.hop, flip, 1,
           this.bossFlash > 0 ? HURT : warn ? WARN : null);
       });
     }
@@ -796,7 +816,8 @@ export class World {
     const dx = p.x - Math.sign(this.faceX || 1) * 0.9, dy = p.y + 1.3 + Math.sin(this.animT * 3) * 0.15;
     this.drone ??= { x: dx, y: dy };
     this.drone.x += (dx - this.drone.x) * Math.min(1, dt * 6); this.drone.y += (dy - this.drone.y) * Math.min(1, dt * 6);
-    this.#sprite(Art.drone(), this.drone.x, this.drone.y);
+    if (sheets.word_pet) this.#sheetSprite(sheets.word_pet, this.moving ? 'walk' : 'idle', this.drone.x, this.drone.y - 0.55, this.drone.x > p.x, 1, this.animT);
+    else this.#sprite(Art.drone(), this.drone.x, this.drone.y);
 
     this.#drawLabels(dt);
   }
