@@ -51,3 +51,13 @@ export function frameRect(sheet, anim, t) {
   const f = a.loop === false ? Math.min(n, a.frames - 1) : n % a.frames;
   return [f * m.frameW, a.row * m.frameH, m.frameW, m.frameH];
 }
+
+/** A data URL of one frame (for DOM pictures such as the lab portrait). Cached per sheet. */
+export function frameUrl(sheet, anim = 'idle', t = 0) {
+  const r = frameRect(sheet, anim, t); if (!r) return '';
+  const key = anim + ':' + r.join(',');
+  if ((sheet.urls ??= {})[key]) return sheet.urls[key];
+  const c = document.createElement('canvas'); c.width = r[2]; c.height = r[3];
+  c.getContext('2d').drawImage(sheet.img, r[0], r[1], r[2], r[3], 0, 0, r[2], r[3]);
+  return (sheet.urls[key] = c.toDataURL());
+}

@@ -135,7 +135,7 @@ ul.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 
 #quest-tracker.compact { font-size: 0.72rem; max-width: min(17rem, 45vw); opacity: 0.92; }
 .tier-rare { color: #6fb6ff; } .tier-epic { color: #c38bff; } .tier-legend { color: #ffd24a; } .tier-semi { color: #7fe0a0; }
 .card .npcline { display: flex; gap: 0.8rem; align-items: center; }
-.card .npcline .face { width: 3.2rem; image-rendering: pixelated; flex: none; }
+.card .npcline .face { width: 4.5rem; image-rendering: pixelated; flex: none; }
 .card nav.chips { flex-wrap: wrap; }
 .card .dot { color: #ff5a66; font-size: 0.6rem; vertical-align: top; }
 .card .note { border-bottom: 1px solid var(--line); padding: 0.5rem 0; } .card .note p { margin: 0.2rem 0 0; }

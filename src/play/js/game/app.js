@@ -5,7 +5,7 @@ import { SUBJECT_COUNT, subjectName, zeroSubjects } from '../core/subjects.js';
 import * as Ledger from '../core/ledger.js';
 import { newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName, countOf, addMat, canCraft, craft, gearScore, canUnlockNext, formatMinutes, engravingOf, equip } from '../core/gear.js';
 import { playerStats, wornSlotOf } from '../core/stats.js';
-import { sheets, frameRect } from './sprites.js';
+import { sheets, frameUrl } from './sprites.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { perkName } from '../core/perks.js';
 import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, selfNeedsAccept, selfTitle, completeByTimer, canAddSelf } from '../core/dailyQuests.js';
@@ -397,7 +397,7 @@ export class AcademiaApp {
     switch (this.labTab) {
       case 0: {
         const fb = studyFeedback({ goal: L.goalMinutes, studied: L.studiedToday, bySubject: L.todayBySubject, resets: D.resetsToday });
-        body = `<div class="npcline"><img class="face" src="${Art.npc(0).img.toDataURL()}" alt=""><p class="talk">“${esc(this.masterLine())}”</p></div>
+        body = `<div class="npcline"><img class="face" src="${sheets.chaian ? frameUrl(sheets.chaian, 'idle', 0) : Art.npc(0).img.toDataURL()}" alt=""><p class="talk">“${esc(this.masterLine())}”</p></div>
           <h3>공부 피드백</h3><p class="talk">“${esc(fb)}”</p>
           <p class="dim small">선생님이 직접 쓰는 피드백은 서버를 연결하면 여기에 보여요.</p>`;
         break;
@@ -710,13 +710,8 @@ export class AcademiaApp {
 
   /** The hero picture: the Unity sheet's first idle frame when it is loaded, else the code-drawn one. */
   #heroUrl() {
-    const sh = sheets.player;
-    if (!sh) return Art.player(0).img.toDataURL();
-    if (this.heroUrl) return this.heroUrl;
-    const r = frameRect(sh, 'idle', 0); if (!r) return Art.player(0).img.toDataURL();
-    const c = document.createElement('canvas'); c.width = r[2]; c.height = r[3];
-    c.getContext('2d').drawImage(sh.img, r[0], r[1], r[2], r[3], 0, 0, r[2], r[3]);
-    return (this.heroUrl = c.toDataURL());
+    const sh = sheets.hero_base ?? sheets.player;
+    return sh ? frameUrl(sh, 'idle', 0) : Art.player(0).img.toDataURL();
   }
 
   /** MMO-style equipment window: gear slots on both sides of the hero, stats below. */

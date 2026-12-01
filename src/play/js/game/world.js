@@ -748,6 +748,11 @@ export class World {
     }
     for (const v of this.spotViews) {
       const s = v.spot; let spr = null, yOff = 0, xOff = 0;
+      if (s.npc && s.id === 'villager' && sheets.villager_baker) {
+        const vb = sheets.villager_baker;
+        add(s.y + 0.5, () => { this.#sprite(Art.shadowBlob(), s.x + 0.5, s.y + 0.1); this.#sheetSprite(vb, 'idle', s.x + 0.5, s.y + 0.05, this.player.x < s.x + 0.5, 1, this.animT); });
+        continue;
+      }
       if (s.npc) { spr = Art.npc(s.id === 'master' ? 0 : s.id === 'villager' ? 1 : s.id === 'npc_2' ? 2 : s.id === 'npc_4' ? 3 : 4); yOff = -0.45; }
       else if (s.id.startsWith('altar')) { spr = Art.altar(v.used); yOff = -0.45; }
       else if (s.id === 'campfire') { spr = Art.campfire(Math.floor(this.animT * 6)); yOff = -0.3; }
@@ -797,14 +802,18 @@ export class World {
     // player
     const bob = this.moving && !this.popup ? Math.abs(Math.sin(this.animT * 12)) * 0.08 : 0;
     add(p.y, () => {
-      if (!sheets.player) this.#sprite(Art.shadowBlob(), p.x, p.y - 0.4);   // SPUM sheets carry their own shadow
+      const hero = sheets.hero_base ?? sheets.player;   // sprite-gen hero wins over the SPUM export when both are loaded
+      if (!hero) this.#sprite(Art.shadowBlob(), p.x, p.y - 0.4);
+      else if (hero === sheets.hero_base) this.#sprite(Art.shadowBlob(), p.x, p.y - 0.45);
       const frame = this.moving && Math.floor(this.animT * 8) % 2 === 1 ? 1 : 0;
       const blink = this.invuln > 0 && Math.floor(this.animT * 16) % 2 === 0;
-      if (sheets.player) {
+      if (hero) {
         // the attack clip plays once from its first frame over the 0.32 s swing; idle/run loop
-        const swing = this.slashT > -0.2, pm = sheets.player.meta;
-        const t = swing ? (0.12 - this.slashT) / 0.32 * (pm.anims.attack?.frames ?? 8) / pm.fps : this.animT;
-        this.#sheetSprite(sheets.player, swing ? 'attack' : this.moving ? 'run' : 'idle', p.x, p.y - 0.4 + bob, this.faceX < 0, blink ? 0.4 : 1, t);
+        const swing = this.slashT > -0.2, pm = hero.meta, a = pm.anims.attack;
+        const t = swing ? (0.12 - this.slashT) / 0.32 * (a?.frames ?? 8) / (a?.fps ?? pm.fps) : this.animT;
+        const y = p.y - 0.4 + bob - (hero === sheets.hero_base ? 0.05 : 0);
+        this.#sheetSprite(hero, swing ? 'attack' : this.moving ? 'run' : 'idle', p.x, y, this.faceX < 0, blink ? 0.4 : 1, t);
+        if (hero === sheets.hero_base) this.#heldWeapon(p.x, y, swing ? (0.12 - this.slashT) / 0.32 : -1, blink ? 0.4 : 1);
       }
       else this.#sprite(Art.player(frame), p.x, p.y - 0.4 + bob, this.faceX < 0, blink ? 0.4 : 1);
       if (this.slashT > 0) this.#drawSlash();
@@ -820,6 +829,20 @@ export class World {
     else this.#sprite(Art.drone(), this.drone.x, this.drone.y);
 
     this.#drawLabels(dt);
+  }
+
+  /**
+   * The equipped weapon drawn in the hero's hand (sprite-gen heroes are drawn empty-handed),
+   * so a newly crafted weapon shows at once. swingT 0..1 during an attack, -1 when idle.
+   */
+  #heldWeapon(x, y, swingT, alpha) {
+    const id = this.data.loadout.equipped[Slot.Weapon], ic = Art.icon(id), ctx = this.ctx;
+    const left = this.faceX < 0, size = 0.95 * this.ts, [hx, hy] = this.#toScreen(x + (left ? -0.28 : 0.28), y + 0.55);
+    // icons are drawn blade up-right (45°); idle holds it raised, a swing sweeps it forward and down
+    const ang = swingT < 0 ? -0.35 + Math.sin(this.animT * 3) * 0.05 : -1.2 + Math.min(1, swingT * 1.6) * 2.2;
+    ctx.save(); ctx.globalAlpha = alpha; ctx.translate(hx, hy); if (left) ctx.scale(-1, 1); ctx.rotate(ang);
+    ctx.drawImage(ic.img, -size * 0.18, -size * 0.82, size, size);
+    ctx.restore();
   }
 
   #drawSlash() {
