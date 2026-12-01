@@ -373,3 +373,81 @@ export const shadowBlob = () => memo('shadow', () => {
   const c = new Pix(14, 6); c.ellipse(7, 3, 6.5, 2.6, C(0x000000, 90));
   return c.sprite(0.5, 0.5);
 });
+
+/** Cave entrance of 시험의 동굴, 3 cells wide (pivot bottom-centre). open = glowing crystals. */
+export const cave = (open) => memo('cave' + open, () => {
+  const c = new Pix(48, 36), rock = C(0x7a7480), dark = C(0x2a2230);
+  c.ellipse(24, 10, 24, 22, shade(rock, 0.8)); c.ellipse(24, 12, 22, 20, rock);
+  for (let i = 0; i < 9; i++) c.ellipse(4 + ((hash(i, 3, 7) * 40) | 0), 8 + ((hash(i, 4, 7) * 22) | 0), 2.5, 1.6, shade(rock, 1.25));
+  c.ellipse(24, 3, 10, 13, dark); c.fill(14, 0, 21, 4, dark);
+  const g = open ? C(0x8af6ff) : C(0x5a6a7a), y = open ? C(0xffe07a) : C(0x6a6a5a);
+  c.fill(8, 4, 3, 6, g); c.fill(9, 10, 1, 2, g); c.fill(37, 5, 3, 5, y); c.fill(38, 10, 1, 2, y);
+  if (!open) { c.fill(16, 2, 17, 2, C(0x8a5a30)); c.fill(16, 8, 17, 2, C(0x8a5a30)); c.fill(18, 0, 2, 12, C(0x6b4520)); c.fill(29, 0, 2, 12, C(0x6b4520)); }
+  c.outline(INK);
+  return c.sprite(0.5, 0);
+});
+
+/**
+ * The 아지트 room seen from the front (192x108 px) with its furniture.
+ * Hotspots: ROOM_SPOTS (x, y from the top-left in px) — the house screen puts buttons on them.
+ */
+export const ROOM_W = 192, ROOM_H = 108;
+export const ROOM_SPOTS = [
+  { id: 'desk', label: '책상 · 오늘 할 일', x: 18, y: 50, w: 44, h: 36 },
+  { id: 'bench', label: '작업대', x: 70, y: 56, w: 34, h: 30 },
+  { id: 'chest', label: '가방 상자', x: 110, y: 70, w: 22, h: 18 },
+  { id: 'shelf', label: '트로피 장식장', x: 138, y: 18, w: 36, h: 44 },
+  { id: 'books', label: '도감 책장', x: 4, y: 12, w: 26, h: 36 },
+  { id: 'pet', label: '펫 쿠션', x: 140, y: 78, w: 30, h: 16 },
+  { id: 'calendar', label: '달력 · 기록', x: 86, y: 14, w: 22, h: 22 },
+];
+export const room = (trophies) => memo('room' + Math.min(trophies, 6), () => {
+  const c = new Pix(ROOM_W, ROOM_H), H = ROOM_H;
+  const box = (x, yTop, w, h, col) => c.fill(x, H - yTop - h, w, h, col);
+  // wall + wood floor
+  box(0, 0, ROOM_W, 60, C(0x3a3f6a)); for (let x = 0; x < ROOM_W; x += 12) box(x, 0, 1, 60, C(0x343960));
+  box(0, 58, ROOM_W, 3, C(0x5a4a3a));
+  for (let y = 61; y < H; y += 6) { box(0, y, ROOM_W, 6, (y / 6) % 2 ? C(0x9a6a40) : C(0x8e6038)); box(((y * 37) % 50) + 10, y, 1, 6, C(0x6b4520)); box(((y * 53) % 60) + 90, y, 1, 6, C(0x6b4520)); }
+  // window with night sky
+  box(40, 12, 34, 26, C(0x6b4520)); box(42, 14, 30, 22, C(0x1a2450)); box(56, 14, 2, 22, C(0x6b4520)); box(42, 24, 30, 2, C(0x6b4520));
+  c.set(46, H - 18, C(0xffffff)); c.set(66, H - 20, C(0xffe07a)); c.set(50, H - 30, C(0xffffff)); c.fill(62, H - 33, 4, 4, C(0xfff2b0));
+  // rug
+  box(72, 92, 64, 12, C(0x3a8a8a)); box(74, 94, 60, 8, C(0x4aa8a0)); box(76, 97, 56, 2, C(0xf2c14e));
+  // bookshelf (도감)
+  box(4, 12, 26, 36, C(0x6b4520)); box(6, 14, 22, 32, C(0x4a2e18));
+  const bc = [0xd04a6a, 0x3d8bff, 0x3ddc84, 0xffd23d, 0xb36bff, 0xff8a3d];
+  for (let r = 0; r < 3; r++) { box(6, 24 + r * 11, 22, 1, C(0x6b4520)); for (let i = 0; i < 6; i++) box(7 + i * 3 + (i > 2 ? 1 : 0), 15 + r * 11, 2, 9 - ((i + r) % 3), C(bc[(i + r) % 6])); }
+  // calendar
+  box(86, 14, 22, 22, C(0xf4f1e8)); box(86, 14, 22, 6, C(0xd04a6a)); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) box(89 + i * 5, 23 + j * 4, 3, 2, (i + j) % 3 === 0 ? C(0x3ddc84) : C(0xc8c4b8));
+  // trophy shelf
+  box(138, 18, 36, 44, C(0x6b4520)); box(140, 20, 32, 40, C(0x2a1e14)); box(140, 38, 32, 2, C(0x6b4520));
+  const cups = Math.min(trophies, 6);
+  for (let i = 0; i < 6; i++) {
+    const x = 143 + (i % 3) * 10, y = i < 3 ? 26 : 45;
+    if (i < cups) { box(x + 1, y, 5, 4, C(0xffd23d)); box(x, y + 1, 1, 2, C(0xffd23d)); box(x + 6, y + 1, 1, 2, C(0xffd23d)); box(x + 3, y + 4, 1, 3, C(0xd0a020)); box(x + 1, y + 7, 5, 2, C(0xd0a020)); box(x + 2, y + 1, 1, 2, C(0xfff2b0)); }
+    else box(x + 2, y + 6, 3, 3, C(0x3a2e24));
+  }
+  // desk with lamp, books and a notebook
+  box(18, 66, 44, 4, C(0xb0803e)); box(18, 70, 4, 16, C(0x8a5a30)); box(58, 70, 4, 16, C(0x8a5a30)); box(24, 70, 32, 8, C(0x9a6a36));
+  box(22, 50, 3, 16, C(0x2a2a3a)); box(19, 50, 10, 4, C(0xffd23d)); box(20, 54, 8, 1, C(0xfff2b0));
+  box(34, 60, 16, 6, C(0xf4f1e8)); box(41, 60, 1, 6, C(0xc8c4b8)); box(52, 58, 8, 8, C(0x3d8bff)); box(53, 56, 6, 2, C(0xd04a6a));
+  // chair
+  box(32, 72, 16, 3, C(0x6b4520)); box(32, 75, 3, 12, C(0x5a3a20)); box(45, 75, 3, 12, C(0x5a3a20));
+  // workbench with anvil + hammer
+  box(70, 70, 34, 4, C(0x8a6a4a)); box(72, 74, 4, 12, C(0x5a4a3a)); box(98, 74, 4, 12, C(0x5a4a3a));
+  box(78, 62, 16, 4, C(0x6a6e7c)); box(82, 66, 8, 4, C(0x4a4e5c)); box(96, 56, 2, 14, C(0x8a5a30)); box(93, 56, 8, 4, C(0x8a8e9c));
+  // chest (가방)
+  box(110, 74, 22, 14, C(0x8a5a30)); box(110, 72, 22, 5, C(0xa06a3a)); box(110, 77, 22, 1, C(0x5a3a20)); box(119, 76, 4, 4, C(0xf2c14e));
+  // pet cushion + egg
+  box(140, 86, 30, 8, C(0xd04a6a)); box(142, 84, 26, 4, C(0xe86a8a));
+  c.ellipse(155, H - 80, 4.5, 5.5, C(0xf4f1e8)); c.fill(152, H - 80, 2, 2, C(0x8af6ff)); c.fill(157, H - 77, 2, 2, C(0xffd23d));
+  return c.sprite(0, 0);
+});
+
+/** A treasure chest picture for the attendance gift box (open = already taken today). */
+export const chestSprite = (open) => memo('giftchest' + open, () => {
+  const c = new Pix(16, 16);
+  if (open) { c.fill(2, 1, 12, 7, C(0x8a5a30)); c.fill(2, 8, 12, 2, C(0x5a3a20)); c.fill(2, 11, 12, 4, C(0xa06a3a)); c.fill(4, 8, 8, 1, C(0xffe07a)); c.outline(INK); }
+  else chest(c, C(0xd04a6a), C(0xffd23d));
+  return c.sprite(0.5, 0);
+});

@@ -17,14 +17,15 @@ import { bossForRegion } from '../core/bosses.js';
 import * as Art from './art.js';
 import { sheets, frameRect } from './sprites.js';
 
-/** Unity sheets are drawn this many times their Unity size (a SPUM unit is ~0.7 of a map cell). A sheet's JSON may set its own "scale". */
-const SHEET_SCALE = 1.9;
 import { esc } from './ui.js';
 
+/** Unity sheets are drawn this many times their Unity size (a SPUM unit is ~0.7 of a map cell). A sheet's JSON may set its own "scale". */
+const SHEET_SCALE = 1.9;
+
 const VILLAGER_LINES = [
-  '오늘도 공부하러 왔구나! 집 책상에서 타이머를 돌리면 포커스 게이지가 차.',
+  '오늘도 공부하러 왔구나! 마을 가운데 모닥불 앞에서 타이머를 돌리면 포커스 게이지가 차.',
   '게이지가 30 넘으면 오른쪽 길 원판에서 숲길 탐험을 떠날 수 있어.',
-  '숲에서 모은 재료로 집 작업대에서 장비를 만들면, 만든 장비에 공부 시간이 새겨진대.',
+  '숲에서 모은 재료로 아지트 작업대에서 장비를 만들면, 만든 장비에 공부 시간이 새겨진대.',
   '위쪽 길로 가면 주간 보스가 기다리고 있어. 보스 정수를 주거든!',
 ];
 const hex = (rgb) => '#' + rgb.toString(16).padStart(6, '0');
@@ -74,14 +75,15 @@ export class World {
 
   // ---------- entering places ----------
 
-  /** Loads the town. fromHouse puts the player at the house door, otherwise at the east road. */
-  enterTown(fromHouse) {
+  /** Loads the town. where: true or 'house' = at the 아지트 door, 'campfire' = beside the fire, false = at the east road. */
+  enterTown(where) {
     this.mode = 'town'; this.boss = null; this.style = 0;
     this.#setMap(generateTown());
-    const at = this.map.findSpot(fromHouse ? 'house' : 'gate_east');
-    this.player = new TopBody(at.x + (fromHouse ? 0.5 : -1.5), at.y + 0.5 - (fromHouse ? 0.3 : 0), 0.32);
+    const fromHouse = where === true || where === 'house', fire = where === 'campfire';
+    const at = this.map.findSpot(fire ? 'campfire' : fromHouse ? 'house' : 'gate_east');
+    this.player = fire ? new TopBody(at.x + 1.5, at.y + 0.5, 0.32) : new TopBody(at.x + (fromHouse ? 0.5 : -1.5), at.y + 0.5 - (fromHouse ? 0.3 : 0), 0.32);
     this.maxHearts = this.hearts = this.b.playerHearts + this.#tier(Slot.Armor);
-    this.perks = newPerks(); this.popup = null; this.nearGate = fromHouse ? '' : 'gate_east';
+    this.perks = newPerks(); this.popup = null; this.nearGate = fromHouse || fire ? '' : 'gate_east';
     this.resize(); this.#snapCamera(); this.app.ui.closeModal();
   }
 
@@ -242,10 +244,10 @@ export class World {
     const v = this.#nearestSpot(1.6);
     if (!v) return this.inRun ? '공격' : '';
     switch (v.spot.id) {
-      case 'house': case 'lab': return '들어가기';
+      case 'house': case 'lab': case 'cave': return '들어가기';
       case 'gate_east': return '출발';
       case 'gate_north': return '던전 길';
-      case 'campfire': return '쉬기';
+      case 'campfire': return '공부하기';
       default: return v.spot.id.startsWith('altar') ? (v.used ? '공격' : '기도') : '말하기';
     }
   }
@@ -257,10 +259,10 @@ export class World {
     switch (s.id) {
       case 'house': this.app.enterHouse(); return true;
       case 'lab': this.#open('lab'); return true;
+      case 'cave': this.#open('cave'); return true;
       case 'gate_north': this.#open('road'); return true;
       case 'gate_east': this.#open('start'); return true;
-      case 'campfire': this.#talk(v, `모닥불이 따뜻해요. 오늘 공부한 시간은 ${d.ledger.studiedToday}분, 포커스 게이지는 ${d.ledger.gauge}이에요.`); return true;
-      case 'master': this.#talk(v, this.app.masterLine()); return true;
+      case 'campfire': this.app.enterFocus(); return true;
       case 'villager': this.#talk(v, VILLAGER_LINES[Math.floor(this.animT * 7) % VILLAGER_LINES.length]); return true;
       default: break;
     }
@@ -639,13 +641,18 @@ export class World {
           { back: () => this.#close(), ...this.app.roadPanelActions(() => this.#renderPopup(), () => { this.popup = null; ui.closeModal(); }) }, { wide: true });
         break;
       case 'lab':
-        ui.modal(`<h2>스터디코드 연구소</h2>${this.app.labPanelHtml()}<div class="row end"><button data-act="back">나가기</button></div>`, { back: () => this.#close() }, { wide: true });
+        ui.modal(`<h2>스터디코드 연구소 <small>마스터 차이안</small></h2>${this.app.labPanelHtml()}<div class="row end"><button data-act="back">나가기</button></div>`,
+          { back: () => this.#close(), ...this.app.labPanelActions(() => this.#renderPopup()) }, { wide: true });
+        break;
+      case 'cave':
+        ui.modal(`<h2>시험의 동굴</h2>${this.app.cavePanelHtml()}<div class="row end"><button data-act="back">마을로 돌아가기</button></div>`,
+          { back: () => this.#close(), ...this.app.cavePanelActions(() => this.#renderPopup(), () => { this.popup = null; ui.closeModal(); }) }, { wide: true });
         break;
       case 'result': {
         const boss = this.diedMode === 'boss';
         const loot = this.finalLoot;
         const tip = boss
-          ? (this.bossWon ? (this.boss.weekly ? '보스 정수로 2등급 장비를 만들 수 있어요.' : '지역 보스를 쓰러뜨렸어요! 위쪽 던전 길에서 다음 지역 문을 열어 보세요.') : '공부로 게이지를 채우고 장비를 키워서 다시 도전해요.')
+          ? (this.bossWon ? (this.boss.cave ? `${this.boss.cave.reward.name} 획득! ${this.boss.cave.trophy ? '성적 상승 트로피와 함께 ' : ''}아지트 트로피 장식장에서 볼 수 있어요.` : this.boss.weekly ? '보스 정수로 2등급 장비를 만들 수 있어요.' : '지역 보스를 쓰러뜨렸어요! 위쪽 던전 길에서 다음 지역 문을 열어 보세요.') : '공부로 게이지를 채우고 장비를 키워서 다시 도전해요.')
           : '레벨과 고른 능력은 이번 탐험에서만 유지돼요. 오래 남는 성장은 집 작업대의 장비예요.';
         ui.modal(`<h2>${esc(this.resultTitle)}</h2>
           ${loot.length === 0 ? `<p>${boss ? '보상 없음. 쓴 게이지는 돌아오지 않아요.' : '가져온 재료가 없어요.'}</p>`
@@ -723,6 +730,8 @@ export class World {
     if (m.id === 'town') {
       add(Town.HouseY, () => this.#sprite(Art.house(), Town.HouseX, Town.HouseY));
       add(Town.LabY, () => this.#sprite(Art.lab(), Town.LabX, Town.LabY));
+      const caveOpen = this.app.caveIsOpen();
+      add(Town.CaveY, () => this.#sprite(Art.cave(caveOpen), Town.CaveX + 0.5, Town.CaveY - 0.15));
     }
     for (const v of this.spotViews) {
       const s = v.spot; let spr = null, yOff = 0, xOff = 0;
@@ -810,7 +819,7 @@ export class World {
     for (const v of this.spotViews) {
       const s = v.spot;
       if (s.id === 'campfire' || (s.id.startsWith('altar') && v.used)) continue;
-      const hgt = s.npc ? 1.9 : s.id === 'house' ? 5.6 : s.id === 'lab' ? 6.2 : 1.4;
+      const hgt = s.npc ? 1.9 : s.id === 'house' ? 5.6 : s.id === 'lab' ? 6.2 : s.id === 'cave' ? 3.6 : 1.4;
       let mark = '';
       if (s.npc && this.mode === 'field') { const q = this.questBook.for(s.id); mark = !q ? '! ' : q.state === 2 ? '✓ ' : '… '; }
       label(s.x + 0.5, s.y + hgt, mark + s.label, s.npc ? (mark === '! ' ? '#ffe07a' : '#fffbe6') : '#fff2bf');
@@ -855,7 +864,7 @@ export class World {
     const L = this.data.ledger, b = this.b;
     if (this.mode === 'town') {
       setHtml(H.title, `<b>마을</b> · 포커스 게이지 <b class="hl">${L.gauge}</b> / ${b.gaugeCap}`);
-      setText(H.sub, `오늘 ${L.studiedToday}분 / 목표 ${L.goalMinutes > 0 ? L.goalMinutes + '분' : '아직 없음'} · 집에서 공부하고, 오른쪽 길로 탐험`);
+      setText(H.sub, `오늘 ${L.studiedToday}분 / 목표 ${L.goalMinutes > 0 ? L.goalMinutes + '분' : '아직 없음'} · 모닥불에서 공부하고, 오른쪽 길로 탐험`);
     } else {
       const secs = Math.max(0, Math.ceil(this.timeLeft));
       setHtml(H.title, `<span class="hearts">${'♥'.repeat(Math.max(0, this.hearts))}<span class="off">${'♥'.repeat(Math.max(0, this.maxHearts - this.hearts))}</span></span> <b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b> · Lv.${this.perks.level}`);
@@ -865,8 +874,10 @@ export class World {
       H.xpFill.style.width = (100 * this.perks.xp / xpToNext(this.perks.level)) + '%';
     }
     H.xp.hidden = !this.inRun;
-    H.quests.hidden = !this.inTown;
-    if (this.inTown) setHtml(H.quests, this.app.questTrackerHtml());
+    const showQuests = this.inTown || this.mode === 'field';
+    H.quests.hidden = !showQuests;
+    H.quests.classList.toggle('compact', this.mode === 'field');
+    if (showQuests) setHtml(H.quests, this.app.questTrackerHtml(this.mode === 'field'));
     H.bossbar.hidden = this.mode !== 'boss';
     if (this.mode === 'boss') { setText(H.bossName, `${this.boss.name}  ${this.bossHp} / ${this.boss.hp}`); H.bossFill.style.width = (100 * this.bossHp / this.boss.hp) + '%'; }
     const field = this.mode === 'field';

@@ -3,10 +3,14 @@
 import { BALANCE, clampGoal } from '../core/balance.js';
 import { SUBJECT_COUNT, subjectName, zeroSubjects } from '../core/subjects.js';
 import * as Ledger from '../core/ledger.js';
-import { newLoadout, RECIPES, SLOT_NAMES, findItem, materialName, countOf, addMat, canCraft, craft, gearScore, canUnlockNext, formatMinutes, engravingOf } from '../core/gear.js';
+import { newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName, countOf, addMat, canCraft, craft, gearScore, canUnlockNext, formatMinutes, engravingOf } from '../core/gear.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, selfNeedsAccept, selfTitle, completeByTimer, canAddSelf } from '../core/dailyQuests.js';
 import { WEEKLY_BOSS, bossForRegion } from '../core/bosses.js';
+import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss } from '../core/gradeCave.js';
+import { newAttendance, canOpenGift, openGift, achievements, studyFeedback } from '../core/lab.js';
+import { NOTICES, UPDATES, PETS, DUNGEON_GUIDE, SAMPLE_FRIENDS } from './content.js';
+import * as Art from './art.js';
 import { StudyAudio } from './audio.js';
 import { Ui, esc, bindActions } from './ui.js';
 import { World } from './world.js';
@@ -14,12 +18,18 @@ import { World } from './world.js';
 const SAVE_KEY = 'academia_web_v1';
 const UNDERSTAND = ['완벽', '대충', '모르겠음'];
 const WEEK0 = Date.UTC(2026, 0, 5);   // a Monday
+/** Name of the student's house (town label and room title). */
+export const HOME_NAME = '나의 아지트';
+const ROOM_TABS = ['방', '오늘 할 일', '작업대', '가방', '트로피', '도감', '기록'];
+const SPOT_TAB = { desk: 1, bench: 2, chest: 3, shelf: 4, books: 5, pet: 5, calendar: 6 };
+const LAB_TABS = ['차이안', '공지', '업데이트', '출석 선물', '랭킹 · 업적', '친구 메시지', '오늘 숙제'];
 
 function freshSave() {
   return {
     ledger: Ledger.newLedger(), loadout: newLoadout(), progress: newProgress(),
     dungeonBroken: [], lastDay: '', lastWeek: -1, dayOffset: 0, exploreRegion: 1,
-    masterLog: [], questState: MASTER_QUESTS.map(() => 0), selfQuests: [], expeditions: 0, inHouse: false,
+    masterLog: [], questState: MASTER_QUESTS.map(() => 0), selfQuests: [], expeditions: 0, inHouse: false, place: 'room',
+    attendance: newAttendance(), exams: [], caveCleared: {}, trophies: [], treasures: [], messages: [], resetsToday: 0,
     timer: { state: 'idle', subject: 2, minutes: 60, elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: 0, finishGauge: 0 },
   };
 }
@@ -34,7 +44,7 @@ export class AcademiaApp {
     this.testSpeed = false;
     /** Test tools (gauge +100, next day, ...) only with ?test=1 in the link, so students do not see them. */
     this.showTools = new URLSearchParams(location.search).has('test');
-    this.tab = 0; this.goalDraft = 90; this.selfSubject = 2; this.selfKind = 0;
+    this.tab = 0; this.labTab = 0; this.caveKind = 'rare'; this.friendTo = 0; this.goalDraft = 90; this.selfSubject = 2; this.selfKind = 0;
     this.#load();
     this.#rollDays();
     this.world = new World(this, els.canvas, els.hud);
@@ -75,6 +85,10 @@ export class AcademiaApp {
   #utcDay() { const d = this.today(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }
   /** Day of the year (1..366). */
   dayOfYear() { const d = this.today(); return Math.round((this.#utcDay() - Date.UTC(d.getFullYear(), 0, 1)) / 864e5) + 1; }
+  /** Day number (days since 1970-01-01, local calendar). */
+  dayNum() { return Math.round(this.#utcDay() / 864e5); }
+  /** yyyy-mm-dd of yesterday. */
+  yesterdayStr() { const d = this.today(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
   /** Week number since 2026-01-05 (Mondays). */
   week() { return Math.floor((this.#utcDay() - WEEK0) / (7 * 864e5)); }
 
@@ -82,6 +96,7 @@ export class AcademiaApp {
     const D = this.data;
     if (D.lastDay !== this.todayStr()) {
       if (D.lastDay) Ledger.newDay(D.ledger);
+      D.resetsToday = 0;
       D.lastDay = this.todayStr();
       D.questState = MASTER_QUESTS.map(() => 0);
       D.selfQuests = [];
@@ -134,7 +149,7 @@ export class AcademiaApp {
     const t = this.data.timer;
     Object.assign(t, { state: 'running', elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: Date.now(), finishGauge: 0, understanding: 1 });
     this.audio.play();
-    this.toast('공부 시작! 중간에 방을 나가면 타이머가 처음으로 돌아가요');
+    this.toast('공부 시작! 중간에 모닥불을 떠나면 타이머가 처음으로 돌아가요');
     this.save(); this.renderHouse();
   }
   #pauseTimer() {
@@ -148,7 +163,7 @@ export class AcademiaApp {
   #resetTimer(why) {
     const t = this.data.timer;
     this.#log(`${subjectName(t.subject)} ${t.minutes}분 타이머 리셋 (${Math.floor(t.elapsed / 60)}분에서 멈춤, 인정 0분)`);
-    t.state = 'idle'; this.audio.stop(); this.ui.closeModal();
+    t.state = 'idle'; this.audio.stop(); this.ui.closeModal(); this.data.resetsToday++;
     this.toast(why); this.save(); this.renderHouse();
   }
 
@@ -190,9 +205,9 @@ export class AcademiaApp {
 
   #confirmPopup(leaving) {
     const t = this.data.timer;
-    this.ui.modal(`<h2>${leaving ? '지금 나가면' : '그만하면'} 타이머가 처음으로 돌아가요</h2>
+    this.ui.modal(`<h2>${leaving ? '지금 모닥불을 떠나면' : '그만하면'} 타이머가 처음으로 돌아가요</h2>
       <p>지금까지 ${Math.floor(t.elapsed / 60)}분 공부했어요. 끝까지 해야 게이지 ${t.minutes}을 받아요.</p>
-      <div class="row end"><button class="primary" data-act="stay">계속 공부하기</button><button data-act="reset">${leaving ? '나가기' : '그만하기'} (리셋)</button></div>`, {
+      <div class="row end"><button class="primary" data-act="stay">계속 공부하기</button><button data-act="reset">${leaving ? '일어나기' : '그만하기'} (리셋)</button></div>`, {
       stay: () => this.ui.closeModal(),
       reset: () => { this.#resetTimer('타이머가 처음으로 돌아갔어요'); if (leaving) this.#leaveHouse(); },
     });
@@ -206,13 +221,18 @@ export class AcademiaApp {
     if (v) this.renderHouse();
   }
 
-  /** Walks into the house: the study room screen. */
-  enterHouse() { this.data.inHouse = true; this.save(); this.#showHouse(true); }
-  #leaveHouse() { this.data.inHouse = false; this.save(); this.world.enterTown(true); this.#showHouse(false); }
+  /** Walks into the house: the 아지트 room screen. */
+  enterHouse() { this.data.inHouse = true; this.data.place = 'room'; this.tab = 0; this.save(); this.#showHouse(true); }
+  /** Sits down at the campfire: the focus timer screen. */
+  enterFocus() { this.data.inHouse = true; this.data.place = 'fire'; this.save(); this.#showHouse(true); }
+  #leaveHouse() {
+    const fromFire = this.data.place === 'fire';
+    this.data.inHouse = false; this.save(); this.world.enterTown(fromFire ? 'campfire' : 'house'); this.#showHouse(false);
+  }
 
   /** The east road start circle: pays the gauge and starts a field run. */
   startFieldFromTown() {
-    if (!Ledger.trySpend(this.data.ledger, this.balance.exploreCost)) { this.toast(`게이지가 ${this.balance.exploreCost} 필요해요. 집 책상에서 공부해서 채워 주세요!`); return; }
+    if (!Ledger.trySpend(this.data.ledger, this.balance.exploreCost)) { this.toast(`게이지가 ${this.balance.exploreCost} 필요해요. 모닥불 앞에서 공부해서 채워 주세요!`); return; }
     this.data.expeditions++; this.save();
     this.world.startField(this.data.exploreRegion);
   }
@@ -228,6 +248,7 @@ export class AcademiaApp {
   endExplore(loot, defeated) {
     const D = this.data;
     for (const [id, n] of loot) addMat(D.loadout, id, n);
+    if (defeated?.cave) { this.#caveCleared(defeated.cave); this.save(); return; }
     if (defeated) { if (defeated.weekly) onWeeklyBossDefeated(D.progress, this.week()); else onRegionBossDefeated(D.progress); }
     this.save();
   }
@@ -236,10 +257,10 @@ export class AcademiaApp {
   masterLine() {
     const D = this.data, L = D.ledger, b = this.balance;
     const done = D.questState.filter((q) => q === 2).length;
-    if (!Ledger.hasGoal(L)) return '왔구나! 오늘 목표부터 정하자. 집 책상에서 30분~180분 중에 골라. 목표가 곧 오늘 게이지 크기야.';
+    if (!Ledger.hasGoal(L)) return `왔구나! 오늘 목표부터 정하자. ${HOME_NAME} 책상에서 30분~180분 중에 골라. 목표가 곧 오늘 게이지 크기야.`;
     if (L.goalBonusGiven) return `오늘 목표 달성! 잘했어. 오늘은 보스에게 주는 피해가 ${b.goalBuffMultiplier}배야. 위쪽 길의 주간 보스에 도전해 봐.`;
     if (done < D.questState.length) return `오늘 숙제 ${done}/${D.questState.length}개 했네. 남은 숙제를 마치면 게이지가 +${b.questGauge}씩 생겨.`;
-    return `오늘 ${L.studiedToday}분 공부했어. 목표까지 ${Math.max(0, L.goalMinutes - L.studiedToday)}분 남았어. 게이지가 ${L.gauge} 있으니 숲길 탐험도 다녀와.`;
+    return `오늘 ${L.studiedToday}분 공부했어. 목표까지 ${Math.max(0, L.goalMinutes - L.studiedToday)}분 남았어. 모닥불 앞에서 한 번 더 앉아 보자. 게이지가 ${L.gauge} 있으면 숲길 탐험도 다녀와.`;
   }
 
   #stateText(st, q) {
@@ -248,18 +269,21 @@ export class AcademiaApp {
     return q && byTimer(q) ? '타이머로 진행' : '할 일';
   }
 
-  /** Today's quests for the town HUD. */
-  questTrackerHtml() {
+  /** Today's quests for the HUD. compact = the short version shown while exploring. */
+  questTrackerHtml(compact = false) {
     const D = this.data;
     const rows = MASTER_QUESTS.map((q, i) => {
       const st = D.questState[i], prog = byTimer(q) && st !== 2 ? ` <span class="dim">${Math.min(q.minutes, D.ledger.todayBySubject[q.subject])}/${q.minutes}분</span>` : '';
-      return `<li class="${st === 2 ? 'done' : ''}">${st === 2 ? '✔' : '□'} ${esc(q.title)}${prog}${st === 1 ? ' <span class="wait">수락 대기</span>' : ''}</li>`;
+      return { done: st === 2, html: `${st === 2 ? '✔' : '□'} ${esc(q.title)}${prog}${st === 1 ? ' <span class="wait">수락 대기</span>' : ''}` };
     });
-    D.selfQuests.forEach((s) => rows.push(`<li class="${s.state === 2 ? 'done' : ''}">${s.state === 2 ? '✔' : '□'} [셀프] ${esc(s.title)}${s.state === 1 ? ' <span class="wait">수락 대기</span>' : ''}</li>`));
-    return `<b>오늘의 퀘스트</b><ul>${rows.join('')}</ul>`;
+    D.selfQuests.forEach((s) => rows.push({ done: s.state === 2, html: `${s.state === 2 ? '✔' : '□'} [셀프] ${esc(s.title)}${s.state === 1 ? ' <span class="wait">수락 대기</span>' : ''}` }));
+    const done = rows.filter((r) => r.done).length;
+    const shown = compact ? rows.filter((r) => !r.done) : rows;
+    const list = shown.map((r) => `<li class="${r.done ? 'done' : ''}">${r.html}</li>`).join('');
+    return `<b>오늘의 숙제 ${done}/${rows.length}</b>${compact && !list ? ' <span class="ok">모두 완료!</span>' : `<ul>${list}</ul>`}`;
   }
 
-  /** North road: weekly / monthly bosses, grade dungeons, next region door. */
+  /** North road: weekly / monthly bosses, next region door. */
   roadPanelHtml() {
     const D = this.data, pr = D.progress, b = this.balance, score = gearScore(D.loadout, b);
     const ok = '<span class="ok">✔</span>', no = '<span class="bad">✘</span>', wk = WEEKLY_BOSS;
@@ -269,8 +293,7 @@ export class AcademiaApp {
       <div class="rowline"><div><b>주간 보스 · ${wk.name}</b><br><small>체력 ${wk.hp} · 게이지 ${b.bossCost} · 보상 ${rewardText(wk)}</small></div>
         <button class="primary" data-act="weekly" ${wkOpen ? '' : 'disabled'}>${wkOpen ? '도전' : '이번 주 완료'}</button></div>
       <div class="rowline"><div><b>월간 보스</b><br><small class="info">준비 중이에요.</small></div></div>
-      <div class="rowline"><div><b>성적 동굴 (국영수 평균)</b><br><small class="info">중간·기말이 끝나고 마스터가 점수를 넣으면 2주 동안 열려요. 지금은 잠겨 있어요.</small></div></div>
-      <div class="rowline"><div><b>사회·과학·한국사 보너스 스테이지</b><br><small class="info">시험 점수 80~100점일 때 열려요. 지금은 잠겨 있어요.</small></div></div>
+      <div class="rowline"><div><b>시험의 동굴</b><br><small class="info">레어 · 준레어 던전은 마을 왼쪽 위 동굴에서 들어가요.</small></div></div>
       ${rb ? `<div class="rowline"><div><b>${pr.unlockedRegion}지역 보스 · ${rb.name}</b> <small>숲길 맨 위의 보스 문에서 도전해요</small><br>
         <small>${score >= pr.unlockedRegion - 0.0001 ? ok : no} 장비 점수 ${pr.unlockedRegion}.00 이상 (지금 ${score.toFixed(2)}) &nbsp; ${pr.regionBossDefeated ? ok : no} 보스 처치</small></div></div>` : ''}
       <div class="rowline"><div><b>${next}지역 ${regionName(next)}</b></div>
@@ -295,36 +318,161 @@ export class AcademiaApp {
     };
   }
 
-  /** Lab: homework status and what was sent to the master. */
-  labPanelHtml() {
-    const D = this.data;
-    const rows = MASTER_QUESTS.map((q, i) => `<li>${esc(q.title)} · ${this.#stateText(D.questState[i], q)}</li>`)
-      .concat(D.selfQuests.map((s) => `<li>[셀프] ${esc(s.title)} · ${this.#stateText(s.state, null)}</li>`));
-    const log = D.masterLog.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('') || '<li class="dim">아직 보낸 기록이 없어요.</li>';
-    return `<h3>오늘의 숙제</h3><ul class="plain">${rows.join('')}</ul>
-      <h3>마스터에게 보낸 기록 <small class="info">나중에는 선생님 화면(구글 시트)으로 가요</small></h3><ul class="plain small">${log}</ul>`;
+  // ---------- 시험의 동굴 ----------
+
+  /** True when the cave has a dungeon to enter today (for the glowing entrance). */
+  caveIsOpen() { return caveView(this.data.exams, this.dayNum()).state === 'open'; }
+
+  /** The cave card: pick 레어 or 준레어, then a subject dungeon. */
+  cavePanelHtml() {
+    const D = this.data, v = caveView(D.exams, this.dayNum());
+    const lockMsg = {
+      none: '아직 시험 점수가 없어요. 중간·기말이 끝나고 선생님이 국어·영어·수학 점수를 넣으면 열려요.',
+      waiting: `${esc(v.exam?.name ?? '')} 점수가 들어왔어요. 선생님이 인증하면 바로 열려요.`,
+      closed: `${esc(v.exam?.name ?? '')} 동굴 기간(${CAVE.openDays}일)이 끝났어요. 다음 시험이 끝나면 다시 열려요.`,
+    }[v.state];
+    if (lockMsg) return `<p class="talk">🔒 ${lockMsg}</p><p class="dim">시험 기간이 아닐 때는 동굴이 잠겨 있어요.</p>`;
+    const sc = v.exam.scores.map((s, i) => `${subjectName(i)} ${s}`).join(' · ');
+    const list = this.caveKind === 'rare' ? v.rare : v.semi;
+    const rows = list.map((d) => {
+      const cleared = !!D.caveCleared[d.key];
+      const head = d.kind === 'rare' ? `${subjectName(d.subject)} ${d.score}점 · <span class="tier-${d.tier}">${d.tierName}</span>` : `${subjectName(d.subject)} ${d.before} → ${d.score}점 <span class="ok">+${d.diff}</span>`;
+      return `<div class="rowline"><div><b>${head}</b><br><small>보상: <b>${esc(d.reward.name)}</b> · ${esc(d.reward.desc)}${d.trophy ? ' · 성적 상승 트로피' : ''}</small></div>
+        <button class="primary" data-act="center" data-v="${esc(d.key)}" ${cleared ? 'disabled' : ''}>${cleared ? '완료' : '들어가기'}</button></div>`;
+    }).join('');
+    const empty = this.caveKind === 'rare' ? '80점 이상인 과목이 없어요. 다음 시험에서 80점을 넘기면 레어 던전이 열려요.' : `지난 시험보다 ${CAVE.riseNeed}점 이상 오른 과목이 없어요.`;
+    return `<p><b>${esc(v.exam.name)}</b> <small>(${sc})</small> · <span class="ok">선생님 인증 완료</span> · <span class="warn">${v.daysLeft}일 남음</span></p>
+      <div class="chips"><button class="chip ${this.caveKind === 'rare' ? 'on' : ''}" data-act="ckind" data-v="rare">레어 던전 (${v.rare.length})</button>
+        <button class="chip ${this.caveKind === 'semi' ? 'on' : ''}" data-act="ckind" data-v="semi">준레어 던전 (${v.semi.length})</button></div>
+      <p class="dim small">${this.caveKind === 'rare' ? '국어·영어·수학 80점 이상: 80점대 레어, 90점대 에픽, 100점 레전드. 국어 = 날개, 영어 = 펫 알, 수학 = 무기.' : `지난 시험보다 ${CAVE.riseNeed}점 이상 오른 과목마다 하나씩. 깨면 준레어 장신구와 성적 상승 트로피를 받아요.`} 게이지는 들지 않아요.</p>
+      ${rows || `<p class="dim">${empty}</p>`}`;
   }
 
-  // ---------- the house screen ----------
+  /** Buttons of the cave card. */
+  cavePanelActions(redraw, closed) {
+    return {
+      ckind: (el) => { this.caveKind = el.dataset.v; redraw(); },
+      center: (el) => {
+        const v = caveView(this.data.exams, this.dayNum());
+        const d = [...v.rare, ...v.semi].find((x) => x.key === el.dataset.v);
+        if (!d || this.data.caveCleared[d.key]) return;
+        closed();
+        this.data.expeditions++; this.save();
+        this.world.startBoss(caveBoss(d), this.data.exploreRegion);
+      },
+    };
+  }
 
-  /** Redraws the study room. */
+  #caveCleared(d) {
+    const D = this.data;
+    D.caveCleared[d.key] = true;
+    D.treasures.push({ ...d.reward, day: this.todayStr() });
+    if (d.trophy) D.trophies.push({ title: d.trophy, day: this.todayStr() });
+    this.#log(`시험의 동굴 클리어: ${d.reward.name} (${d.reward.desc})`);
+    this.toast(`${d.reward.name} 획득!${d.trophy ? ' 성적 상승 트로피도 받았어요' : ''}`);
+  }
+
+  // ---------- 스터디코드 연구소 ----------
+
+  #weekMinutes() { return this.data.ledger.totalBySubject.reduce((a, b) => a + b, 0); }
+
+  /** The lab card with 차이안 and her tabs. */
+  labPanelHtml() {
+    const D = this.data, L = D.ledger;
+    const nav = `<nav class="chips">${LAB_TABS.map((t, i) => `<button class="chip ${this.labTab === i ? 'on' : ''}" data-act="ltab" data-v="${i}">${t}${i === 3 && canOpenGift(D.attendance, this.todayStr()) ? ' <span class="dot">●</span>' : ''}</button>`).join('')}</nav>`;
+    let body = '';
+    switch (this.labTab) {
+      case 0: {
+        const fb = studyFeedback({ goal: L.goalMinutes, studied: L.studiedToday, bySubject: L.todayBySubject, resets: D.resetsToday });
+        body = `<div class="npcline"><img class="face" src="${Art.npc(0).img.toDataURL()}" alt=""><p class="talk">“${esc(this.masterLine())}”</p></div>
+          <h3>공부 피드백</h3><p class="talk">“${esc(fb)}”</p>
+          <p class="dim small">선생님이 직접 쓰는 피드백은 서버를 연결하면 여기에 보여요.</p>`;
+        break;
+      }
+      case 1: body = NOTICES.map((n) => `<div class="note"><b>${esc(n.title)}</b> <small class="dim">${n.date}</small><p>${esc(n.body)}</p></div>`).join(''); break;
+      case 2: body = UPDATES.map((u) => `<div class="note"><b>${u.ver}</b> <small class="dim">${u.date}</small><ul class="plain small">${u.items.map((i) => `<li>· ${esc(i)}</li>`).join('')}</ul></div>`).join(''); break;
+      case 3: {
+        const can = canOpenGift(D.attendance, this.todayStr());
+        body = `<div class="gift"><img src="${Art.chestSprite(!can).img.toDataURL()}" alt=""><div>
+          <p>${can ? '오늘의 선물 상자가 도착했어요!' : '오늘 선물은 받았어요. 내일 또 와요.'}</p>
+          <p class="dim small">연속 출석 ${D.attendance.streak}일 · 총 ${D.attendance.total}번. 7일째에는 보스 정수가 들어 있어요.</p>
+          <button class="primary" data-act="gift" ${can ? '' : 'disabled'}>상자 열기</button></div></div>`;
+        break;
+      }
+      case 4: {
+        const me = { name: '나', week: this.#weekMinutes(), streak: D.attendance.streak, me: true };
+        const rows = [...SAMPLE_FRIENDS, me].sort((a, b) => b.week - a.week);
+        const ach = achievements({ totalMinutes: this.#weekMinutes(), crafted: D.loadout.owned.length, expeditions: D.expeditions, weeklyBossWeek: D.progress.weeklyBossWeek,
+          unlockedRegion: D.progress.unlockedRegion, caveCleared: Object.keys(D.caveCleared).length, trophies: D.trophies.length, attendanceTotal: D.attendance.total });
+        body = `<h3>친구 랭킹 <small class="info">누적 공부 시간</small></h3>
+          <ol class="rank">${rows.map((r) => `<li class="${r.me ? 'me' : ''}"><b>${esc(r.name)}</b> <span>${formatMinutes(r.week)}</span> <small class="dim">연속 ${r.streak}일</small></li>`).join('')}</ol>
+          <p class="dim small">지금 친구들은 예시예요. 선생님 서버를 연결하면 같은 반 친구들로 바뀌어요.</p>
+          <h3>업적 <small class="info">${ach.filter((a) => a.done).length}/${ach.length}</small></h3>
+          <ul class="plain ach">${ach.map((a) => `<li class="${a.done ? 'done' : ''}">${a.done ? '🏅' : '🔒'} <b>${a.name}</b> <small>${a.desc}</small></li>`).join('')}</ul>`;
+        break;
+      }
+      case 5: {
+        const inbox = [{ from: '별빛토끼', text: '오늘 수학 30분 같이 하자! 모닥불에서 기다릴게', sample: true }, ...D.messages.map((m) => ({ from: '나 → ' + m.to, text: m.text }))];
+        body = `<ul class="plain msgs">${inbox.map((m) => `<li><b>${esc(m.from)}</b> ${esc(m.text)}${m.sample ? ' <small class="dim">(예시)</small>' : ''}</li>`).join('')}</ul>
+          <div class="chips">${SAMPLE_FRIENDS.map((f, i) => `<button class="chip ${this.friendTo === i ? 'on' : ''}" data-act="fto" data-v="${i}">${esc(f.name)}</button>`).join('')}</div>
+          <div class="row"><input id="msg" maxlength="40" placeholder="응원 한 마디 (40자)"><button class="primary" data-act="msend">보내기</button></div>
+          <p class="dim small">메시지는 지금 이 기기에만 저장돼요. 서버를 연결하면 친구에게 전달되고, 선생님이 볼 수 있어요.</p>`;
+        break;
+      }
+      default: {
+        const rows = MASTER_QUESTS.map((q, i) => `<li>${esc(q.title)} · ${this.#stateText(D.questState[i], q)}</li>`)
+          .concat(D.selfQuests.map((s) => `<li>[셀프] ${esc(s.title)} · ${this.#stateText(s.state, null)}</li>`));
+        const log = D.masterLog.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('') || '<li class="dim">아직 보낸 기록이 없어요.</li>';
+        body = `<h3>오늘의 숙제 체크</h3><ul class="plain">${rows.join('')}</ul>
+          <h3>마스터에게 보낸 기록</h3><ul class="plain small">${log}</ul>`;
+      }
+    }
+    return nav + `<div class="labbody">${body}</div>`;
+  }
+
+  /** Buttons of the lab card. */
+  labPanelActions(redraw) {
+    const D = this.data;
+    return {
+      ltab: (el) => { this.labTab = +el.dataset.v; redraw(); },
+      gift: () => {
+        const g = openGift(D.attendance, this.todayStr(), this.yesterdayStr());
+        if (!g) return;
+        if (g.kind === 'gauge') D.ledger.gauge = Math.min(this.balance.gaugeCap, D.ledger.gauge + g.amount); else addMat(D.loadout, g.kind, g.amount);
+        const what = g.kind === 'gauge' ? `포커스 게이지 +${g.amount}` : `${materialName(g.kind)} ${g.amount}개`;
+        this.#log(`출석 ${g.day}일째 선물: ${what}`); this.toast(`출석 ${g.day}일째! ${what}`); this.save(); redraw();
+      },
+      fto: (el) => { this.friendTo = +el.dataset.v; redraw(); },
+      msend: () => {
+        const text = (document.getElementById('msg')?.value ?? '').trim();
+        if (!text) { this.toast('보낼 말을 써 주세요'); return; }
+        D.messages.push({ to: SAMPLE_FRIENDS[this.friendTo].name, text, day: this.todayStr() });
+        D.messages = D.messages.slice(-20); this.save(); this.toast('메시지를 남겼어요'); redraw();
+      },
+    };
+  }
+
+  // ---------- the 아지트 room and the campfire ----------
+
+  /** Redraws the room (or the campfire focus screen). */
   renderHouse() {
     if (this.els.house.hidden) return;
-    const D = this.data, L = D.ledger, b = this.balance, d = this.today();
-    const tabs = ['책상 · 타이머', '작업대 · 장비', '가방', '마스터 기록'];
-    const body = [this.#deskTab, this.#workbenchTab, this.#bagTab, this.#logTab][this.tab].call(this);
+    const D = this.data, L = D.ledger, b = this.balance, d = this.today(), fire = D.place === 'fire';
     const scroll = this.els.house.querySelector('.content')?.scrollTop ?? 0;
+    const body = fire ? this.#focusScreen() : [this.#roomTab, this.#todoTab, this.#workbenchTab, this.#bagTab, this.#trophyTab, this.#dexTab, this.#logTab][this.tab].call(this);
+    this.els.house.classList.toggle('fire', fire);
     this.els.house.innerHTML = `
       <header>
-        <div class="ttl"><b>학생 집</b> <small>${d.getMonth() + 1}월 ${d.getDate()}일 · 탐험지 ${D.exploreRegion}지역 ${regionName(D.exploreRegion)}</small></div>
+        <div class="ttl"><b>${fire ? '모닥불 집중' : HOME_NAME}</b> <small>${d.getMonth() + 1}월 ${d.getDate()}일 · 탐험지 ${D.exploreRegion}지역 ${regionName(D.exploreRegion)}</small></div>
         <div class="gauge"><span>포커스 게이지</span><div class="bar"><i style="width:${100 * L.gauge / b.gaugeCap}%"></i></div><b>${L.gauge}</b><small>/ ${b.gaugeCap}</small></div>
         ${this.showTools ? '<button class="chip small" data-act="tools">테스트 도구</button>' : ''}
-        <button class="primary" data-act="leave">마을로 나가기</button>
+        <button class="primary" data-act="leave">${fire ? '일어나기' : '마을로 나가기'}</button>
       </header>
-      <nav>${tabs.map((t, i) => `<button class="chip ${this.tab === i ? 'on' : ''}" data-act="tab" data-v="${i}">${t}</button>`).join('')}</nav>
+      ${fire ? '' : `<nav>${ROOM_TABS.map((t, i) => `<button class="chip ${this.tab === i ? 'on' : ''}" data-act="tab" data-v="${i}">${t}</button>`).join('')}</nav>`}
       <section class="content">${body}</section>`;
-    if (this.tab === this.lastTab) this.els.house.querySelector('.content').scrollTop = scroll;
-    this.lastTab = this.tab;
+    const key = fire ? 'fire' : this.tab;
+    if (key === this.lastTab) this.els.house.querySelector('.content').scrollTop = scroll;
+    this.lastTab = key;
     this.#updateTimerView();
   }
 
@@ -333,26 +481,28 @@ export class AcademiaApp {
     const t = this.data.timer, left = Math.max(0, t.minutes * 60 - t.elapsed);
     const s = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
     if (el.textContent !== s) { el.textContent = s; const bar = this.els.house.querySelector('#timer-bar'); if (bar) bar.style.width = (100 * t.elapsed / (t.minutes * 60)) + '%'; }
+    const img = this.els.house.querySelector('#fire-img');
+    if (img) { const f = Math.floor(performance.now() / 180) % 2; if (img.dataset.f !== String(f)) { img.dataset.f = f; img.src = this.#fireUrl(f); } }
   }
 
-  #deskTab() {
-    const D = this.data, L = D.ledger, b = this.balance, t = D.timer;
+  #fireUrl(f) { return (this.fireUrls ??= [0, 1].map((i) => Art.campfire(i).img.toDataURL()))[f]; }
+
+  /** Room picture with the furniture as buttons. */
+  #roomTab() {
+    const D = this.data, L = D.ledger;
+    const url = Art.room(D.trophies.length).img.toDataURL();
+    const spots = Art.ROOM_SPOTS.map((s) => `<button class="spot" data-act="spot" data-v="${s.id}" style="left:${100 * s.x / Art.ROOM_W}%;top:${100 * s.y / Art.ROOM_H}%;width:${100 * s.w / Art.ROOM_W}%;height:${100 * s.h / Art.ROOM_H}%"><span>${s.label}</span></button>`).join('');
+    const done = D.questState.filter((q) => q === 2).length + D.selfQuests.filter((s) => s.state === 2).length;
+    const all = D.questState.length + D.selfQuests.length;
+    return `<div class="room"><img src="${url}" alt="아지트 방">${spots}</div>
+      <p class="dim small">가구를 누르면 열려요. 공부 타이머는 마을 가운데 <b>모닥불</b>에서 해요.</p>
+      <p>오늘 ${L.studiedToday}분 / 목표 ${L.goalMinutes > 0 ? L.goalMinutes + '분' : '<span class="warn">아직 없음</span>'} · 숙제 ${done}/${all} · 트로피 ${D.trophies.length}개</p>`;
+  }
+
+  /** The desk: today's goal, homework and self quests. */
+  #todoTab() {
+    const D = this.data, L = D.ledger, b = this.balance;
     const subjChips = (cur, act) => Array.from({ length: SUBJECT_COUNT }, (_, i) => `<button class="chip ${cur === i ? 'on' : ''}" data-act="${act}" data-v="${i}">${subjectName(i)}</button>`).join('');
-    let timer;
-    if (t.state === 'idle' || t.state === 'check') {
-      timer = `<div class="chips">${subjChips(t.subject, 'tsubj')}</div>
-        <div class="chips">${b.timerChoices.map((m) => `<button class="chip ${t.minutes === m ? 'on' : ''}" data-act="tmin" data-v="${m}">${m}분</button>`).join('')}
-          <button class="primary" data-act="start">공부 시작</button>
-          <button class="chip ${this.audio.enabled ? 'on' : ''}" data-act="sound">${this.audio.enabled ? '♪ 소리 켜짐' : '소리 꺼짐'}</button></div>
-        <p class="dim">끝까지 하면 ${t.minutes}분만큼 게이지가 들어와요. <span class="warn">중간에 방을 나가면 타이머가 처음으로 돌아가요.</span></p>`;
-    } else {
-      timer = `<div class="clock"><b id="timer-left">--:--</b> <span>${subjectName(t.subject)} ${t.minutes}분${t.state === 'paused' ? ' <span class="warn">일시정지</span>' : ''}</span></div>
-        <div class="bar wide"><i id="timer-bar" style="width:0%"></i></div>
-        <div class="chips">${t.state === 'running' ? `<button class="chip" data-act="pause">일시정지 (${b.maxPauses - t.pauses}번 남음)</button>` : '<button class="primary" data-act="resume">다시 시작</button>'}
-          <button class="chip" data-act="quit">그만하기</button>
-          <button class="chip ${this.audio.enabled ? 'on' : ''}" data-act="sound">${this.audio.enabled ? '♪ 소리 켜짐' : '소리 꺼짐'}</button></div>
-        <p class="warn">지금 방을 나가거나 그만하면 타이머가 처음으로 돌아가고 게이지를 받지 못해요.</p>`;
-    }
     const quests = MASTER_QUESTS.map((q, i) => {
       const st = D.questState[i];
       const how = byTimer(q) ? `<small>(${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, L.todayBySubject[q.subject])}/${q.minutes}분)</small>` : q.needsAccept ? '<small>(마스터 수락 필요)</small>' : '';
@@ -373,14 +523,64 @@ export class AcademiaApp {
         <button class="primary" data-act="goal">${Ledger.hasGoal(L) ? '목표 올리기' : '목표 정하기'}</button></div>
       ${Ledger.hasGoal(L) ? `<p>오늘 ${L.studiedToday}분 / 목표 ${L.goalMinutes}분 ${L.goalBonusGiven ? '<span class="ok">목표 달성!</span>' : ''}</p>
         <div class="bar wide green"><i style="width:${100 * Ledger.goalProgress(L)}%"></i></div>` : ''}
-      <h3>2. 집중 타이머 <small class="info">과목과 시간을 고르고 시작해요. 끝까지 가면 게이지가 들어와요.</small></h3>
-      ${timer}
-      <h3>3. 오늘의 퀘스트 <small class="info">마스터가 준 퀘스트 · 완료하면 게이지 +${b.questGauge}</small></h3>
+      <p class="info small">공부 타이머는 마을 가운데 모닥불 앞에서 시작해요.</p>
+      <h3>2. 오늘의 숙제 <small class="info">마스터가 준 숙제 · 완료하면 게이지 +${b.questGauge}</small></h3>
       ${quests}
-      <h3>4. 셀프 퀘스트 <small class="info">내가 정하는 공부 · 하루 ${MAX_SELF_PER_DAY}개까지 (${D.selfQuests.length}/${MAX_SELF_PER_DAY})</small></h3>
+      <h3>3. 셀프 퀘스트 <small class="info">내가 정하는 공부 · 하루 ${MAX_SELF_PER_DAY}개까지 (${D.selfQuests.length}/${MAX_SELF_PER_DAY})</small></h3>
       ${selfs}${addSelf}`;
   }
 
+  /** The campfire: subject, minutes, the running clock and today's homework beside it. */
+  #focusScreen() {
+    const D = this.data, L = D.ledger, b = this.balance, t = D.timer;
+    const subjChips = Array.from({ length: SUBJECT_COUNT }, (_, i) => `<button class="chip ${t.subject === i ? 'on' : ''}" data-act="tsubj" data-v="${i}">${subjectName(i)}</button>`).join('');
+    let timer;
+    if (t.state === 'idle' || t.state === 'check') {
+      timer = `${Ledger.hasGoal(L) ? '' : '<p class="warn">먼저 아지트 책상에서 오늘 목표를 정해 주세요.</p>'}
+        <div class="chips">${subjChips}</div>
+        <div class="chips">${b.timerChoices.map((m) => `<button class="chip ${t.minutes === m ? 'on' : ''}" data-act="tmin" data-v="${m}">${m}분</button>`).join('')}
+          <button class="primary" data-act="start">공부 시작</button>
+          <button class="chip ${this.audio.enabled ? 'on' : ''}" data-act="sound">${this.audio.enabled ? '♪ 소리 켜짐' : '소리 꺼짐'}</button></div>
+        <p class="dim">끝까지 하면 ${t.minutes}분만큼 게이지가 들어와요. <span class="warn">중간에 일어나면 타이머가 처음으로 돌아가요.</span></p>`;
+    } else {
+      timer = `<div class="clock"><b id="timer-left">--:--</b> <span>${subjectName(t.subject)} ${t.minutes}분${t.state === 'paused' ? ' <span class="warn">일시정지</span>' : ''}</span></div>
+        <div class="bar wide"><i id="timer-bar" style="width:0%"></i></div>
+        <div class="chips">${t.state === 'running' ? `<button class="chip" data-act="pause">일시정지 (${b.maxPauses - t.pauses}번 남음)</button>` : '<button class="primary" data-act="resume">다시 시작</button>'}
+          <button class="chip" data-act="quit">그만하기</button>
+          <button class="chip ${this.audio.enabled ? 'on' : ''}" data-act="sound">${this.audio.enabled ? '♪ 소리 켜짐' : '소리 꺼짐'}</button></div>
+        <p class="warn">지금 일어나거나 그만하면 타이머가 처음으로 돌아가고 게이지를 받지 못해요.</p>`;
+    }
+    return `<div class="focus"><div class="fire"><img id="fire-img" src="${this.#fireUrl(0)}" alt="모닥불"><p class="dim small">오늘 ${L.studiedToday}분 / 목표 ${L.goalMinutes || '-'}분</p></div>
+      <div class="fbody">${timer}<div class="mini-quests">${this.questTrackerHtml()}</div></div></div>`;
+  }
+
+  #trophyTab() {
+    const D = this.data;
+    const tro = D.trophies.map((t) => `<li>🏆 <b>${esc(t.title)}</b> <small class="dim">${t.day}</small></li>`).join('');
+    const tre = D.treasures.map((t) => `<li><b class="tier-${t.grade === '레전드' ? 'legend' : t.grade === '에픽' ? 'epic' : t.grade === '준레어' ? 'semi' : 'rare'}">${esc(t.name)}</b> <small>${esc(t.grade)} ${CAVE.typeNames[t.type]}</small><br><small class="eng">${esc(t.desc)}</small></li>`).join('');
+    return `<h3>성적 상승 트로피 <small class="info">지난 시험보다 ${CAVE.riseNeed}점 이상 오르고 준레어 던전을 깨면 받아요</small></h3>
+      ${tro ? `<ul class="plain">${tro}</ul>` : '<p class="dim">아직 없어요. 장식장이 비어 있어요.</p>'}
+      <h3>시험의 동굴 보물 <small class="info">점수가 새겨진 레어 아이템</small></h3>
+      ${tre ? `<ul class="plain">${tre}</ul>` : '<p class="dim">아직 없어요. 시험이 끝나고 선생님이 점수를 인증하면 마을 왼쪽 위 동굴이 열려요.</p>'}`;
+  }
+
+  #dexTab() {
+    const D = this.data, lo = D.loadout;
+    const ownedIds = new Set([...STARTER.map((s) => s.id), ...lo.owned.map((g) => g.id)]);
+    const gear = [...STARTER, ...RECIPES.map((r) => r.output)].map((it) => ownedIds.has(it.id)
+      ? `<li><b>${esc(it.name)}</b> <small>${SLOT_NAMES[it.slot]} ${it.tier}등급</small> <small class="dim">${esc(it.desc)}</small></li>`
+      : `<li class="dim">??? <small>${SLOT_NAMES[it.slot]} ${it.tier}등급 · 작업대에서 만들 수 있어요</small></li>`).join('');
+    const gotNames = new Set(D.treasures.map((t) => t.name));
+    const caveItems = CAVE.subjects.flatMap((s) => CAVE.tiers.map((t) => ({ name: CAVE.rewardBySubject[s].names[t.key], how: `${subjectName(s)} ${t.min}점${t.min < 100 ? '대' : ''} · ${t.name}` })))
+      .concat(CAVE.subjects.map((s) => ({ name: CAVE.semiNames[s], how: `${subjectName(s)} ${CAVE.riseNeed}점 이상 상승 · 준레어` })))
+      .map((c) => `<li class="${gotNames.has(c.name) ? '' : 'dim'}">${gotNames.has(c.name) ? `<b>${esc(c.name)}</b>` : '???'} <small>${c.how}</small></li>`).join('');
+    const pets = PETS.map((p) => { const got = !p.egg || gotNames.has(p.name); return `<li class="${got ? '' : 'dim'}">${got ? `<b>${esc(p.name)}</b>` : '??? 알'} <small>${esc(p.from)}</small>${got ? `<br><small class="dim">${esc(p.desc)}</small>` : ''}</li>`; }).join('');
+    const guide = DUNGEON_GUIDE.map((g) => `<li><b>${esc(g.name)}</b><br><small>위치: ${esc(g.where)} · 열리는 조건: ${esc(g.open)} · 얻는 것: ${esc(g.drop)}</small></li>`).join('');
+    return `<h3>펫 도감</h3><ul class="plain">${pets}</ul>
+      <h3>장비 도감</h3><ul class="plain">${gear}</ul>
+      <h3>시험의 동굴 보물 도감</h3><ul class="plain">${caveItems}</ul>
+      <h3>던전 가이드</h3><ul class="plain">${guide}</ul>`;
+  }
   #workbenchTab() {
     const lo = this.data.loadout, score = gearScore(lo, this.balance);
     const eq = SLOT_NAMES.map((n, s) => {
@@ -423,11 +623,12 @@ export class AcademiaApp {
     };
     return {
       leave: () => {
-        if (t.state === 'running' || t.state === 'paused') this.#confirmPopup(true);
+        if (D.place === 'fire' && (t.state === 'running' || t.state === 'paused')) this.#confirmPopup(true);
         else if (t.state === 'check') this.#checkPopup();
         else this.#leaveHouse();
       },
       tab: (el) => { this.tab = +el.dataset.v; r(); },
+      spot: (el) => { this.tab = SPOT_TAB[el.dataset.v] ?? 0; r(); },
       tools: () => this.#openTools(),
       gminus: () => { this.goalDraft = clampGoal(this.goalDraft - b.goalStep, b); r(); },
       gplus: () => { this.goalDraft = clampGoal(this.goalDraft + b.goalStep, b); r(); },
@@ -464,6 +665,34 @@ export class AcademiaApp {
 
   // ---------- test tools ----------
 
+  /** Stand-in for the teacher's admin page: enter 국영수 scores, then certify. */
+  #examTool() {
+    const D = this.data, last = D.exams.at(-1);
+    const nameIdx = Math.min(EXAM_NAMES.length - 1, D.exams.length % EXAM_NAMES.length);
+    this.ui.modal(`<h2>시험 점수 넣기 <small>나중에는 선생님 관리 화면에서 해요</small></h2>
+      <div class="chips">${EXAM_NAMES.map((n, i) => `<label class="chip"><input type="radio" name="ex" value="${i}" ${i === nameIdx ? 'checked' : ''}> ${n}</label>`).join('')}</div>
+      <div class="row">${['국어', '영어', '수학'].map((n, i) => `<label>${n} <input id="sc${i}" type="number" min="0" max="100" value="${last ? last.scores[i] : 75}" style="width:4.5rem"></label>`).join(' ')}</div>
+      <p class="dim small">${last ? `지난 시험: ${esc(last.name)} ${last.scores.join(' / ')} ${last.certifiedDay >= 0 ? '(인증됨)' : '(인증 대기)'}` : '처음 넣는 시험이에요. 준레어 던전은 두 번째 시험부터 열려요.'}</p>
+      <div class="row end"><button data-act="back">취소</button><button data-act="save">점수만 넣기</button><button class="primary" data-act="cert">넣고 바로 인증</button>
+      ${last && last.certifiedDay < 0 ? '<button class="primary" data-act="certLast">지난 점수 인증</button>' : ''}</div>`, {
+      back: () => this.#openTools(),
+      save: () => this.#addExam(false),
+      cert: () => this.#addExam(true),
+      certLast: () => { certify(last, this.dayNum()); this.#log(`선생님이 ${last.name} 점수를 인증했어요`); this.toast('인증 완료! 시험의 동굴이 열렸어요'); this.save(); this.renderHouse(); this.ui.closeModal(); },
+    }, { wide: true });
+  }
+
+  #addExam(cert) {
+    const D = this.data, idx = +(document.querySelector('input[name=ex]:checked')?.value ?? 0);
+    const scores = [0, 1, 2].map((i) => +(document.getElementById('sc' + i)?.value ?? 0));
+    const e = newExam(`${this.todayStr()}-${D.exams.length}`, EXAM_NAMES[idx], scores);
+    if (cert) certify(e, this.dayNum());
+    D.exams.push(e);
+    this.#log(`${e.name} 점수 입력: 국어 ${e.scores[0]} · 영어 ${e.scores[1]} · 수학 ${e.scores[2]}${cert ? ' · 선생님 인증' : ' · 인증 대기'}`);
+    this.toast(cert ? '인증 완료! 마을 왼쪽 위 시험의 동굴이 열렸어요' : '점수를 넣었어요. 인증하면 동굴이 열려요');
+    this.save(); this.renderHouse(); this.ui.closeModal();
+  }
+
   #openTools() {
     const D = this.data, b = this.balance;
     const waiting = D.questState.filter((s) => s === 1).length + D.selfQuests.filter((s) => s.state === 1).length;
@@ -474,6 +703,7 @@ export class AcademiaApp {
       <button class="chip" data-act="accept" ${waiting ? '' : 'disabled'}>기다리는 인증 모두 수락 (${waiting}개)</button>
       <button class="chip" data-act="mats">재료 세트 받기</button>
       <button class="chip" data-act="day">다음 날로 넘기기</button>
+      <button class="chip" data-act="exam">선생님: 시험 점수 넣기 · 인증</button>
       <button class="chip" data-act="wipe">저장 지우고 처음부터</button></div>
       <div class="row end"><button class="primary" data-act="close">닫기</button></div>`, {
       speed: () => { this.testSpeed = !this.testSpeed; redraw(); },
@@ -485,6 +715,7 @@ export class AcademiaApp {
         this.toast(`마스터가 수락했어요! 게이지 +${g}`); redraw();
       },
       mats: () => { [['copper', 20], ['gel', 10], ['clay', 10], ['iron', 10], ['boss_essence', 4]].forEach(([id, n]) => addMat(D.loadout, id, n)); this.toast('재료 세트를 받았어요'); redraw(); },
+      exam: () => this.#examTool(),
       day: () => { D.dayOffset++; this.#rollDays(); this.goalDraft = 90; this.toast('다음 날이에요. 남은 게이지는 그대로 이월됐어요.'); redraw(); },
       wipe: () => { localStorage.removeItem(SAVE_KEY); this.audio.stop(); this.data = freshSave(); this.#rollDays(); this.ui.closeModal(); this.world.enterTown(true); this.#showHouse(false); this.toast('처음부터 다시 시작해요'); },
       close: () => this.ui.closeModal(),

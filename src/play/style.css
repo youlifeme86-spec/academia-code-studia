@@ -117,3 +117,31 @@ ul.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 
   #lootbar { top: auto; bottom: calc(11rem + var(--safe-b)); max-width: 90vw; }
   #bossbar { top: calc(5.5rem + var(--safe-t)); width: 80vw; }
 }
+
+/* ---------- 아지트 room, campfire, cave, lab (v1.2) ---------- */
+#house .room { position: relative; width: min(100%, 62rem, calc((100dvh - 13rem) * 192 / 108)); margin: 0.6rem auto 0.3rem; aspect-ratio: 192 / 108; border-radius: 0.6rem; overflow: hidden; border: 2px solid var(--line); }
+#house .room img { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+#house .room .spot { position: absolute; background: transparent; border: 2px dashed transparent; border-radius: 0.4rem; padding: 0; min-height: 0; }
+#house .room .spot span { position: absolute; left: 50%; bottom: -0.2rem; transform: translate(-50%, 100%); white-space: nowrap; font-size: 0.7rem; background: rgba(10, 16, 40, 0.85); padding: 0.1rem 0.4rem; border-radius: 0.4rem; color: #fff2bf; pointer-events: none; }
+#house .room .spot:hover, #house .room .spot:focus-visible { border-color: #ffe07a; background: rgba(255, 224, 122, 0.12); }
+#house .room .spot[data-v=books] span, #house .room .spot[data-v=shelf] span, #house .room .spot[data-v=calendar] span { bottom: auto; top: 0.2rem; transform: translate(-50%, 0); }
+#house.fire { background: radial-gradient(ellipse at 20% 60%, #3a2414 0%, #140e18 55%, #0c0a14 100%); }
+#house .focus { display: flex; gap: 1.2rem; align-items: flex-start; flex-wrap: wrap; padding-top: 0.6rem; }
+#house .focus .fire { flex: none; width: 9rem; text-align: center; }
+#house .focus .fire img { width: 8rem; image-rendering: pixelated; filter: drop-shadow(0 0 1.2rem rgba(255, 150, 60, 0.6)); }
+#house .focus .fbody { flex: 1; min-width: 16rem; }
+#house .mini-quests { margin-top: 0.8rem; font-size: 0.85rem; background: rgba(0, 0, 0, 0.25); border-radius: 0.6rem; padding: 0.4rem 0.7rem; }
+#house .mini-quests ul { list-style: none; margin: 0.2rem 0 0; padding: 0; } #house .mini-quests li.done { color: var(--ok); }
+#quest-tracker.compact { font-size: 0.72rem; max-width: min(17rem, 45vw); opacity: 0.92; }
+.tier-rare { color: #6fb6ff; } .tier-epic { color: #c38bff; } .tier-legend { color: #ffd24a; } .tier-semi { color: #7fe0a0; }
+.card .npcline { display: flex; gap: 0.8rem; align-items: center; }
+.card .npcline .face { width: 3.2rem; image-rendering: pixelated; flex: none; }
+.card nav.chips { flex-wrap: wrap; }
+.card .dot { color: #ff5a66; font-size: 0.6rem; vertical-align: top; }
+.card .note { border-bottom: 1px solid var(--line); padding: 0.5rem 0; } .card .note p { margin: 0.2rem 0 0; }
+.card .gift { display: flex; gap: 1rem; align-items: center; } .card .gift img { width: 4.5rem; image-rendering: pixelated; }
+.card ol.rank { padding-left: 1.4rem; margin: 0.3rem 0; } .card ol.rank li { margin: 0.2rem 0; } .card ol.rank li.me { color: #ffe07a; }
+.card ol.rank span { margin-left: 0.5rem; }
+.card ul.ach li { margin: 0.15rem 0; } .card ul.ach li:not(.done) { opacity: 0.55; }
+.card ul.msgs li { margin: 0.25rem 0; }
+.card input#msg { flex: 1; min-width: 10rem; }

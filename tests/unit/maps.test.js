@@ -65,12 +65,14 @@ describe('forest field', () => {
 });
 
 describe('town', () => {
-  it('connects roads and doors to the house with nothing breakable', () => {
+  it('connects the 아지트, lab, cave, campfire and roads with nothing breakable', () => {
     const g = M.generateTown(), reach = g.reachable();
-    for (const id of ['house', 'lab', 'gate_north', 'gate_east']) {
+    for (const id of ['house', 'lab', 'cave', 'gate_north', 'gate_east']) {
       const s = g.findSpot(id);
       expect(reach[s.y * g.W + s.x], id).toBe(1);
     }
+    const fire = g.findSpot('campfire');   // the fire itself is solid; the student sits on its right
+    expect(reach[fire.y * g.W + fire.x + 1]).toBe(1);
     expect(Array.from(g.tiles).some(M.breakable)).toBe(false);
     expect(g.spawns.length).toBe(0);
   });

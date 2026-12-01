@@ -1,0 +1,41 @@
+// Words shown in the lab and the room's 도감: notices, update notes, pet list, dungeon guide.
+// Later the teacher's own notices come from the server (Google Sheets); these are the built-in ones.
+
+/** Built-in notices from 차이안. Newest first. */
+export const NOTICES = [
+  { date: '12월 1일', title: '시험의 동굴이 생겼어요', body: '중간·기말 점수를 선생님이 넣고 인증하면 2주 동안 마을 왼쪽 위 동굴이 열려요. 국어·영어·수학 80점 이상이면 레어 던전, 지난 시험보다 10점 이상 오르면 준레어 던전에 들어갈 수 있어요.' },
+  { date: '12월 1일', title: '공부는 모닥불 앞에서', body: '집중 타이머가 마을 가운데 모닥불로 옮겨졌어요. 모닥불 앞에 앉아 과목과 시간을 고르면 돼요. 중간에 일어나면 타이머가 처음으로 돌아가요.' },
+  { date: '12월 1일', title: '출석 선물 상자', body: '연구소에 오면 하루 한 번 선물 상자를 열 수 있어요. 매일 오면 7일째에 보스 정수가 들어 있어요.' },
+];
+
+/** Game update notes. Newest first. */
+export const UPDATES = [
+  { ver: 'v1.2', date: '12월 1일', items: ['학생 집 → 나의 아지트, 방에 가구 추가 (가구를 누르면 기능이 열려요)', '모닥불 집중 타이머', '시험의 동굴 (레어 / 준레어 던전)', '연구소 안 차이안: 공지 · 출석 · 피드백 · 랭킹 · 업적 · 친구 메시지', '탐험 중에도 오늘 숙제 표시', '도감과 던전 가이드'] },
+  { ver: 'v1.1', date: '12월 1일', items: ['유니티에서 만든 주인공 캐릭터 적용'] },
+  { ver: 'v1.0', date: '12월 1일', items: ['웹 게임 첫 버전: 마을, 숲길 탐험, 주간·지역 보스, 작업대'] },
+];
+
+/** Pets and partners for the pet 도감. egg = comes from the grade cave. */
+export const PETS = [
+  { id: 'drone', name: '파트너 드론', from: '처음부터 함께해요', desc: '탐험할 때 머리 위를 따라다니며 길을 밝혀요.' },
+  { id: 'egg_en', name: '단어 펫 알', from: '시험의 동굴 · 영어 레어 던전', desc: '공부 300분을 하면 부화해요 (부화는 다음 버전).', egg: true },
+  { id: 'egg_en_epic', name: '반짝이는 회화 펫 알', from: '시험의 동굴 · 영어 에픽 던전', desc: '영어 90점 이상만 얻을 수 있어요.', egg: true },
+  { id: 'egg_en_legend', name: '전설의 원어민 펫 알', from: '시험의 동굴 · 영어 레전드 던전', desc: '영어 100점의 증표.', egg: true },
+];
+
+/** Dungeon guide: where each dungeon is and how it opens. */
+export const DUNGEON_GUIDE = [
+  { name: '새싹 숲길 (1지역)', where: '마을 오른쪽 길', open: '포커스 게이지 30', drop: '구리 결정, 젤, 점토, 과목 결정' },
+  { name: '망각의 성벽 (2지역)', where: '마을 오른쪽 길 → 탐험지 바꾸기', open: '장비 점수 1.00 + 1지역 보스 처치', drop: '철광석, 보스 정수' },
+  { name: '주간 보스 · 폰 유혹 킹', where: '마을 아래쪽 던전 길', open: '매주 한 번, 게이지 40', drop: '보스 정수 4, 젤 3' },
+  { name: '시험의 동굴 · 레어 던전', where: '마을 왼쪽 위 동굴', open: '국·영·수 80점 이상 + 선생님 인증, 2주 동안', drop: '국어 날개, 영어 펫 알, 수학 무기 (점수가 새겨져요)' },
+  { name: '시험의 동굴 · 준레어 던전', where: '마을 왼쪽 위 동굴', open: '지난 시험보다 10점 이상 상승 + 선생님 인증', drop: '준레어 장신구 + 성적 상승 트로피' },
+];
+
+/** Example friends for the ranking and message screens until the server step adds real classmates. */
+export const SAMPLE_FRIENDS = [
+  { name: '별빛토끼', week: 640, streak: 9 },
+  { name: '수학요정', week: 515, streak: 6 },
+  { name: '새벽기차', week: 380, streak: 4 },
+  { name: '라면한그릇', week: 210, streak: 2 },
+];

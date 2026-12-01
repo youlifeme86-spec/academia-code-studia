@@ -94,11 +94,11 @@ export class MapGrid {
 }
 
 /** The fixed town (house bottom-left, lab top-right, north and east roads). */
-export const Town = { W: 30, H: 20, HouseX: 5, HouseY: 4, HouseW: 5, HouseH: 4, LabX: 19, LabY: 12, LabW: 6, LabH: 4 };
+export const Town = { W: 30, H: 20, HouseX: 5, HouseY: 4, HouseW: 5, HouseH: 4, LabX: 19, LabY: 12, LabW: 6, LabH: 4, CaveX: 9, CaveY: 16 };
 
 /** Builds the town. */
 export function generateTown() {
-  const { W, H, HouseX, HouseY, HouseW, HouseH, LabX, LabY, LabW, LabH } = Town;
+  const { W, H, HouseX, HouseY, HouseW, HouseH, LabX, LabY, LabW, LabH, CaveX, CaveY } = Town;
   const g = new MapGrid(W, H, 'town');
   const r = new Rng(4242);
   for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) {
@@ -120,10 +120,14 @@ export function generateTown() {
   g.fill(HouseX, HouseY, HouseW, HouseH, T.Block);
   g.fill(LabX, LabY, LabW, LabH, T.Block);
   g.set(midX + 2, midY + 3, T.Bush); g.set(midX - 3, midY + 2, T.Bush);
+  // 시험의 동굴 (top-left): rock face 3x2 + a path down to the square
+  g.fill(CaveX - 1, CaveY, 3, 2, T.Block);
+  g.fill(CaveX, midY + 1, 1, CaveY - midY - 1, T.Path);
+  g.fill(CaveX, midY + 1, midX - 1 - CaveX, 1, T.Path);
   g.spawnX = hd; g.spawnY = HouseY - 1;
-  g.spots.push({ id: 'house', label: '학생 집', x: hd, y: HouseY - 1, npc: false });
-  g.spots.push({ id: 'master', label: '마스터 차이안', x: ld - 1, y: LabY - 1, npc: true });
-  g.spots.push({ id: 'lab', label: '스터디코드 연구소', x: ld, y: LabY - 1, npc: false });
+  g.spots.push({ id: 'house', label: '나의 아지트', x: hd, y: HouseY - 1, npc: false });
+  g.spots.push({ id: 'lab', label: '스터디코드 연구소 · 차이안', x: ld, y: LabY - 1, npc: false });
+  g.spots.push({ id: 'cave', label: '시험의 동굴', x: CaveX, y: CaveY - 1, npc: false });
   g.spots.push({ id: 'gate_north', label: '던전 가는 길', x: midX, y: H - 2, npc: false });
   g.spots.push({ id: 'gate_east', label: '필드 탐험', x: W - 2, y: midY, npc: false });
   g.set(midX - 3, midY - 2, T.Block);
