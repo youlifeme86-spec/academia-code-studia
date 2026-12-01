@@ -24,7 +24,7 @@ namespace Academia.Game
         static readonly BossDef[] RegionBosses =
         {
             new BossDef { id = "warden", name = "첫 관문의 감시자", subtitle = "1지역 보스 · 3월 모의고사", kind = 1, hp = 40, region = 1,
-                flavor = "지하수로 끝을 지키는 거대한 눈. 쓰러뜨리면 2지역으로 가는 문이 열린다.",
+                flavor = "숲길 꼭대기를 지키는 거대한 눈. 쓰러뜨리면 2지역으로 가는 문이 열린다.",
                 rewards = new[] { R("boss_essence", 2), R("iron", 6) } },
             new BossDef { id = "chronos", name = "망각의 성벽 크로노스", subtitle = "2지역 보스 · 1학기 중간고사", kind = 2, hp = 60, region = 2,
                 flavor = "외운 것을 모래처럼 흘려 버리게 만드는 모래시계.",

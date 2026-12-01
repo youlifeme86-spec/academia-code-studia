@@ -42,7 +42,7 @@ namespace Academia.Core
         {
             switch (region)
             {
-                case 1: return "캠퍼스 지하수로";
+                case 1: return "새싹 숲길";
                 case 2: return "망각의 성벽";
                 case 3: return "마감의 폐허";
                 default: return region + "지역";

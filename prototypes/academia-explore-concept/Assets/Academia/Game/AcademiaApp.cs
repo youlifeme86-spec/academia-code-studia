@@ -24,6 +24,7 @@ namespace Academia.Game
         public List<string> masterLog = new List<string>();
         public List<int> questState = new List<int>();   // 0 todo, 1 waiting for master, 2 done
         public int expeditions;
+        public bool inHouse;                                            // false = walking in town
     }
 
     public class AcademiaApp : MonoBehaviour
@@ -34,7 +35,7 @@ namespace Academia.Game
         public Balance balance = new Balance();
         public SaveData data;
         public bool testSpeed;              // 1 second = 1 minute
-        DungeonMode explore;
+        WorldMode world;
 
         // timer state
         enum TimerState { Idle, Running, Paused, Check }
@@ -75,8 +76,10 @@ namespace Academia.Game
             Load();
             RollDays();
             EnsureCamera();
-            explore = gameObject.AddComponent<DungeonMode>();
-            explore.enabled = false;
+            world = gameObject.AddComponent<WorldMode>();
+            world.Init(this);
+            world.EnterTown(true);
+            world.SetVisible(!data.inHouse);
             if (data.ledger.HasGoal) goalDraft = data.ledger.goalMinutes;
         }
 
@@ -184,13 +187,24 @@ namespace Academia.Game
 
         void Log(string s) { data.masterLog.Insert(0, DateTime.Now.ToString("HH:mm") + "  " + s); if (data.masterLog.Count > 40) data.masterLog.RemoveAt(40); }
 
-        // ---------- explore hand-off ----------
-        void StartExplore()
+        // ---------- town, house and runs ----------
+
+        /// <summary>Walks into the house: the study room screen.</summary>
+        public void EnterHouse()
         {
-            if (!data.ledger.TrySpend(balance.exploreCost)) { Toast("게이지가 " + balance.exploreCost + " 필요해요. 공부해서 채워 주세요!"); return; }
+            data.inHouse = true; world.SetVisible(false); Save();
+            var cam = Camera.main; if (cam != null) { cam.transform.position = new Vector3(0, 0, -10); cam.backgroundColor = new Color32(0x10, 0x14, 0x2A, 255); }
+        }
+
+        void LeaveHouse() { data.inHouse = false; world.SetVisible(true); world.EnterTown(true); Save(); }
+
+        /// <summary>The east road start circle: pays the gauge and starts a field run.</summary>
+        public void StartFieldFromTown()
+        {
+            if (!data.ledger.TrySpend(balance.exploreCost)) { Toast("게이지가 " + balance.exploreCost + " 필요해요. 집 책상에서 공부해서 채워 주세요!"); return; }
             data.expeditions++;
             Save();
-            explore.Begin(this, data.exploreRegion, null);
+            world.StartField(data.exploreRegion);
         }
 
         void StartBoss(BossDef b)
@@ -198,19 +212,83 @@ namespace Academia.Game
             if (!data.ledger.TrySpend(balance.bossCost)) { Toast("보스전에는 게이지 " + balance.bossCost + "이 필요해요"); return; }
             data.expeditions++;
             Save();
-            explore.Begin(this, b.weekly ? data.exploreRegion : b.region, b);
+            world.StartBoss(b, b.weekly ? data.exploreRegion : b.region);
         }
 
-        /// <summary>Called by DungeonMode when an expedition or boss fight ends.</summary>
+        /// <summary>Called by WorldMode when a field run or boss fight ends.</summary>
         public void EndExplore(List<KeyValuePair<string, int>> loot, BossDef defeated)
         {
             foreach (var kv in loot) data.loadout.Add(kv.Key, kv.Value);
             if (defeated != null)
             {
                 if (defeated.weekly) data.progress.OnWeeklyBossDefeated(Week);
-                else { data.progress.OnRegionBossDefeated(); tab = 2; }
+                else data.progress.OnRegionBossDefeated();
             }
             Save();
+        }
+
+        /// <summary>What the master NPC (차이안) says in town: today's state and the next thing to do.</summary>
+        public string MasterLine()
+        {
+            var L = data.ledger;
+            int done = 0; foreach (var q in data.questState) if (q == 2) done++;
+            if (!L.HasGoal) return "왔구나! 오늘 목표부터 정하자. 집 책상에서 30분~180분 중에 골라. 목표가 곧 오늘 게이지 크기야.";
+            if (L.goalBonusGiven) return "오늘 목표 달성! 잘했어. 오늘은 보스에게 주는 피해가 " + balance.goalBuffMultiplier + "배야. 위쪽 길의 주간 보스에 도전해 봐.";
+            if (done < data.questState.Count) return "오늘 숙제 " + done + "/" + data.questState.Count + "개 했네. 남은 숙제를 인증하면 게이지가 +" + balance.questGauge + "씩 생겨.";
+            return "오늘 " + L.studiedToday + "분 공부했어. 목표까지 " + Mathf.Max(0, L.goalMinutes - L.studiedToday) + "분 남았어. 게이지가 " + L.gauge + " 있으니 숲길 탐험도 다녀와.";
+        }
+
+        /// <summary>North road menu: weekly / monthly bosses, the grade dungeons and the next region door.</summary>
+        public void RoadPanel()
+        {
+            var pr = data.progress; float score = data.loadout.GearScore(balance);
+            string ok = "<color=#7CFFB2>✔</color>", no = "<color=#FF7A7A>✘</color>";
+            var wk = BossCatalog.Weekly;
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("<b>주간 보스 · " + wk.name + "</b>  <size=15>체력 " + wk.hp + " · 게이지 " + balance.bossCost + " · 보상 " + RewardText(wk) + "</size>", sText, GUILayout.Width(620));
+            bool wkOpen = pr.CanFightWeekly(Week);
+            if (GUILayout.Button(wkOpen ? "도전" : "이번 주 완료", sBtn, GUILayout.Width(180), GUILayout.Height(40)) && wkOpen) StartBoss(wk);
+            GUILayout.EndHorizontal();
+            GUILayout.Label("<b>월간 보스</b>  <size=15><color=#8FB8FF>준비 중이에요.</color></size>", sText);
+            GUILayout.Label("<b>성적 동굴 (국영수 평균)</b>  <size=15><color=#8FB8FF>중간·기말이 끝나고 마스터가 점수를 넣으면 2주 동안 열려요. 지금은 잠겨 있어요.</color></size>", sText);
+            GUILayout.Label("<b>사회·과학·한국사 보너스 스테이지</b>  <size=15><color=#8FB8FF>시험 점수 80~100점일 때 열려요. 지금은 잠겨 있어요.</color></size>", sText);
+            GUILayout.Space(8);
+            var rb = BossCatalog.ForRegion(pr.unlockedRegion);
+            if (rb != null)
+            {
+                bool gearOk = score >= pr.unlockedRegion - 0.0001f;
+                GUILayout.Label("<b>" + pr.unlockedRegion + "지역 보스 · " + rb.name + "</b>  <size=15>숲길 맨 위의 보스 문에서 도전해요</size>", sText);
+                GUILayout.Label((gearOk ? ok : no) + " 장비 점수 " + pr.unlockedRegion + ".00 이상 (지금 " + score.ToString("0.00") + ")    " + (pr.regionBossDefeated ? ok : no) + " 보스 처치", sSmall);
+            }
+            int next = pr.unlockedRegion + 1;
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("<b>" + next + "지역 " + Progress.RegionName(next) + "</b>", sText, GUILayout.Width(620));
+            if (pr.unlockedRegion >= Progress.LastBuiltRegion) GUILayout.Label("<size=15>다음 시제품에서</size>", sText);
+            else
+            {
+                GUI.enabled = Loadout.CanUnlockNext(pr.unlockedRegion, score, pr.regionBossDefeated);
+                if (GUILayout.Button("문 열기", sBtn, GUILayout.Width(180), GUILayout.Height(40)) && pr.TryUnlockNext(score))
+                {
+                    data.exploreRegion = pr.unlockedRegion;
+                    Log(pr.unlockedRegion + "지역 " + Progress.RegionName(pr.unlockedRegion) + " 해금");
+                    Toast(pr.unlockedRegion + "지역 " + Progress.RegionName(pr.unlockedRegion) + "이 열렸어요! 숲길 탐험에서 고를 수 있어요.");
+                    Save();
+                }
+                GUI.enabled = true;
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        /// <summary>Inside the lab: homework status and what was sent to the master.</summary>
+        public void LabPanel()
+        {
+            GUILayout.Label("<b>오늘의 숙제</b>", sText);
+            for (int i = 0; i < QuestTitles.Length; i++)
+                GUILayout.Label("· " + QuestTitles[i] + "   " + (data.questState[i] == 2 ? "<color=#7CFFB2>확정</color>" : data.questState[i] == 1 ? "<color=#FFD23D>수락 대기</color>" : "할 일 (집 책상에서 인증)"), sSmall);
+            GUILayout.Space(8);
+            GUILayout.Label("<b>마스터에게 보낸 기록</b>  <size=15><color=#8FB8FF>실제 앱에서는 선생님 화면(구글 시트)으로 가요</color></size>", sText);
+            if (data.masterLog.Count == 0) GUILayout.Label("아직 보낸 기록이 없어요.", sSmall);
+            for (int i = 0; i < data.masterLog.Count && i < 6; i++) GUILayout.Label(data.masterLog[i], sSmall);
         }
 
         // ---------- UI ----------
@@ -257,22 +335,27 @@ namespace Academia.Game
 
         void OnGUI()
         {
-            if (explore != null && explore.enabled) return;   // DungeonMode draws its own HUD
             float vw = BeginScaledGUI();
+            if (!data.inHouse)
+            {
+                // the world draws its own HUD; only tools and toasts here
+                if (GUI.Button(new Rect(vw - 150, 96, 130, 36), showTools ? "도구 닫기" : "테스트 도구", sChip)) showTools = !showTools;
+                if (showTools) Tools(vw);
+                if (toastT > 0) { GUI.Box(new Rect(vw / 2 - 330, 100, 660, 46), GUIContent.none, sPanel); GUI.Label(new Rect(vw / 2 - 318, 108, 640, 34), toast, sText); }
+                return;
+            }
             var L = data.ledger;
 
             // top bar
             GUI.Box(new Rect(0, 0, vw, 74), GUIContent.none, sPanel);
-            GUI.Label(new Rect(20, 8, 620, 34), "학생 룸 <size=16><color=#8FB8FF>· " + Today.ToString("M월 d일") + " · 탐험지 " + data.exploreRegion + "지역 " + Progress.RegionName(data.exploreRegion) + "</color></size>", sTitle);
+            GUI.Label(new Rect(20, 8, 620, 34), "학생 집 <size=16><color=#8FB8FF>· " + Today.ToString("M월 d일") + " · 탐험지 " + data.exploreRegion + "지역 " + Progress.RegionName(data.exploreRegion) + "</color></size>", sTitle);
             GUI.Label(new Rect(20, 42, 160, 28), "포커스 게이지", sSmall);
             Bar(new Rect(130, 46, 300, 20), L.gauge / (float)balance.gaugeCap);
             GUI.Label(new Rect(440, 40, 200, 30), "<b>" + L.gauge + "</b> / " + balance.gaugeCap, sText);
-            if (GUI.Button(new Rect(vw - 300, 14, 280, 48), "던전 오르기  <size=15>(게이지 " + balance.exploreCost + ")</size>", sBtn)) StartExplore();
-            if (data.progress.unlockedRegion > 1 && GUI.Button(new Rect(vw - 460, 14, 150, 48), "탐험지 바꾸기", sChip))
-                data.exploreRegion = data.exploreRegion % data.progress.unlockedRegion + 1;
+            if (GUI.Button(new Rect(vw - 300, 14, 280, 48), "마을로 나가기", sBtn)) { LeaveHouse(); return; }
 
             // tabs
-            string[] tabs = { "책상 · 타이머", "작업대 · 장비", "보스 · 지역", "가방", "마스터 기록" };
+            string[] tabs = { "책상 · 타이머", "작업대 · 장비", "가방", "마스터 기록" };
             for (int i = 0; i < tabs.Length; i++)
                 if (GUI.Toggle(new Rect(20 + i * 170, 86, 160, 40), tab == i, tabs[i], sChip) && tab != i) { tab = i; scroll = Vector2.zero; }
 
@@ -284,8 +367,7 @@ namespace Academia.Game
             {
                 case 0: DeskTab(); break;
                 case 1: WorkbenchTab(); break;
-                case 2: BossTab(); break;
-                case 3: BagTab(); break;
+                case 2: BagTab(); break;
                 default: LogTab(); break;
             }
             GUILayout.EndScrollView();
@@ -406,7 +488,7 @@ namespace Academia.Game
             }
             GUILayout.Label("장비 점수 <b>" + score.ToString("0.00") + "</b>", sTitle);
 
-            GUILayout.Label("<size=15><color=#8FB8FF>다음 지역을 여는 조건은 보스 · 지역 탭에서 확인해요.</color></size>", sText);
+            GUILayout.Label("<size=15><color=#8FB8FF>다음 지역을 여는 조건은 마을 위쪽 던전 길에서 확인해요.</color></size>", sText);
 
             GUILayout.Space(14);
             GUILayout.Label("<b>제작</b>", sText);
@@ -430,55 +512,6 @@ namespace Academia.Game
                 GUI.enabled = true;
                 GUILayout.EndHorizontal();
                 GUILayout.Space(6);
-            }
-        }
-
-        void BossTab()
-        {
-            var pr = data.progress; float score = data.loadout.GearScore(balance);
-            string ok = "<color=#7CFFB2>✔</color>", no = "<color=#FF7A7A>✘</color>";
-
-            var wk = BossCatalog.Weekly;
-            GUILayout.Label("<b>주간 보스 · " + wk.name + "</b>  <size=15><color=#8FB8FF>체력 " + wk.hp + " · 게이지 " + balance.bossCost + "</color></size>", sText);
-            GUILayout.Label("<size=15>" + wk.flavor + "  보상: " + RewardText(wk) + "</size>", sText);
-            bool wkOpen = pr.CanFightWeekly(Week);
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button(wkOpen ? "도전하기" : "이번 주 처치 완료", sBtn, GUILayout.Width(220), GUILayout.Height(44)) && wkOpen) StartBoss(wk);
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(18);
-            var rb = BossCatalog.ForRegion(pr.unlockedRegion);
-            GUILayout.Label("<b>" + pr.unlockedRegion + "지역 " + Progress.RegionName(pr.unlockedRegion) + " · 마무리 보스</b>", sText);
-            if (rb != null)
-            {
-                GUILayout.Label("<b>" + rb.name + "</b> <size=15>(" + rb.subtitle + ", 체력 " + rb.hp + ")</size>\n<size=15>" + rb.flavor + "  보상: " + RewardText(rb) + "</size>", sText);
-                bool gearOk = score >= pr.unlockedRegion - 0.0001f;
-                GUILayout.Label((gearOk ? ok : no) + " 도전 조건: 메인 장비 평균 " + pr.unlockedRegion + ".00 이상 (지금 " + score.ToString("0.00") + ")", sText);
-                GUILayout.Label((pr.regionBossDefeated ? ok : no) + " 보스 처치", sText);
-                if (!pr.regionBossDefeated)
-                {
-                    GUI.enabled = pr.CanFightRegionBoss(score);
-                    if (GUILayout.Button("도전하기  <size=15>(게이지 " + balance.bossCost + ")</size>", sBtn, GUILayout.Width(260), GUILayout.Height(44))) StartBoss(rb);
-                    GUI.enabled = true;
-                }
-            }
-            GUILayout.Space(18);
-            int next = pr.unlockedRegion + 1;
-            GUILayout.Label("<b>" + next + "지역 " + Progress.RegionName(next) + " 열기</b>", sText);
-            if (pr.unlockedRegion >= Progress.LastBuiltRegion)
-                GUILayout.Label("<size=15><color=#8FB8FF>" + next + "지역은 다음 시제품에서 만들어요.</color></size>", sText);
-            else
-            {
-                bool can = Loadout.CanUnlockNext(pr.unlockedRegion, score, pr.regionBossDefeated);
-                GUI.enabled = can;
-                if (GUILayout.Button("문 열기", sBtn, GUILayout.Width(220), GUILayout.Height(44)) && pr.TryUnlockNext(score))
-                {
-                    data.exploreRegion = pr.unlockedRegion;
-                    Log(pr.unlockedRegion + "지역 " + Progress.RegionName(pr.unlockedRegion) + " 해금");
-                    Toast(pr.unlockedRegion + "지역 " + Progress.RegionName(pr.unlockedRegion) + "이 열렸어요! 1층부터 철광석이 나와요.");
-                    Save();
-                }
-                GUI.enabled = true;
             }
         }
 
