@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="아카데미아">
+<meta name="theme-color" content="#10142a">
+<title>아카데미아: 코드 스터디아</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="loading">아카데미아 불러오는 중…</div>
+<canvas id="world"></canvas>
+
+<div id="hud">
+  <div id="status" class="panel">
+    <div id="st-title"></div>
+    <div id="st-sub"></div>
+    <div id="st-xp" class="bar thin" hidden><i></i></div>
+  </div>
+  <div id="quest-tracker" class="panel" hidden></div>
+  <div id="bossbar" hidden><b></b><div class="bar"><i></i></div></div>
+  <div id="lootbar" class="panel" hidden></div>
+  <canvas id="minimap" hidden></canvas>
+  <div id="section" hidden></div>
+  <button id="btn-back" hidden>귀환</button>
+  <button id="btn-tools">테스트 도구</button>
+  <div id="stick"><i></i></div>
+  <button id="btn-action" class="idle">·</button>
+  <div id="keyhelp" hidden></div>
+</div>
+
+<div id="house" hidden></div>
+<div id="modal" hidden><div class="card"></div></div>
+<div id="toast"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

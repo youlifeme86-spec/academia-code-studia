@@ -1,0 +1,375 @@
+// Pixel art drawn in code (no image files). 16 pixels = 1 map cell.
+// Later these can be swapped for PNG sprite sheets exported from Unity/SPUM (see sprites.js).
+import { T } from '../core/maps.js';
+
+/** Pixels per map cell. */
+export const PPU = 16;
+
+const C = (rgb, a = 255) => [(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, a];
+const shade = (c, f) => [Math.min(255, Math.max(0, c[0] * f)) | 0, Math.min(255, Math.max(0, c[1] * f)) | 0, Math.min(255, Math.max(0, c[2] * f)) | 0, c[3]];
+function hash(x, y, s) {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 982451653)) | 0;
+  h = Math.imul(h ^ (h >> 13), 1274126177);
+  return ((h ^ (h >> 16)) & 0xffff) / 65535;
+}
+const INK = C(0x141428);
+const same = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+
+/** A small RGBA canvas with (0,0) at the bottom-left, like the Unity version. */
+class Pix {
+  constructor(w, h) { this.w = w; this.h = h; this.px = new Array(w * h).fill(null); }
+  set(x, y, c) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.px[y * this.w + x] = c; }
+  get(x, y) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.px[y * this.w + x] : null; }
+  fill(x, y, w, h, c) { for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) this.set(i, j, c); }
+  ellipse(cx, cy, rx, ry, c) {
+    for (let x = 0; x < this.w; x++) for (let y = 0; y < this.h; y++) {
+      const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry;
+      if (dx * dx + dy * dy <= 1) this.set(x, y, c);
+    }
+  }
+  outline(c) {
+    const copy = this.px.slice();
+    for (let x = 0; x < this.w; x++) for (let y = 0; y < this.h; y++) {
+      if (copy[y * this.w + x]) continue;
+      let near = false;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < this.w && ny < this.h && copy[ny * this.w + nx] && copy[ny * this.w + nx][3] > 0) near = true;
+      }
+      if (near) this.px[y * this.w + x] = c;
+    }
+  }
+  /** Converts to a sprite: {img, w, h, ax, ay} with the pivot (ax, ay) measured from the bottom-left in pixels. */
+  sprite(pivotX, pivotY) {
+    const cv = document.createElement('canvas'); cv.width = this.w; cv.height = this.h;
+    const ctx = cv.getContext('2d'); const id = ctx.createImageData(this.w, this.h);
+    for (let x = 0; x < this.w; x++) for (let y = 0; y < this.h; y++) {
+      const c = this.px[y * this.w + x]; if (!c) continue;
+      const o = ((this.h - 1 - y) * this.w + x) * 4;
+      id.data[o] = c[0]; id.data[o + 1] = c[1]; id.data[o + 2] = c[2]; id.data[o + 3] = c[3];
+    }
+    ctx.putImageData(id, 0, 0);
+    return { img: cv, w: this.w, h: this.h, ax: pivotX * this.w, ay: pivotY * this.h };
+  }
+}
+
+const cache = new Map();
+const memo = (key, make) => { let s = cache.get(key); if (!s) { s = make(); cache.set(key, s); } return s; };
+
+function noise(c, base, seed, amt) {
+  for (let x = 0; x < c.w; x++) for (let y = 0; y < c.h; y++) c.set(x, y, shade(base, 1 - amt + hash(x >> 1, y >> 1, seed) * amt * 2));
+}
+function chest(c, body, latch) {
+  c.fill(2, 1, 12, 7, body); c.fill(2, 8, 12, 4, shade(body, 1.2)); c.fill(2, 8, 12, 1, shade(body, 0.6));
+  c.fill(7, 6, 2, 3, latch); c.outline(INK);
+}
+function boulder(c, col, ore, seed) {
+  c.ellipse(8, 7, 7, 6, shade(col, 0.7)); c.ellipse(8, 8, 6.5, 5.5, col); c.ellipse(6, 10, 2.5, 1.6, shade(col, 1.3));
+  if (ore) for (let i = 0; i < 3; i++) {
+    const x = ((hash(i, 1, seed) * 8) | 0) + 4, y = ((hash(i, 2, seed) * 6) | 0) + 4;
+    c.fill(x, y, 2, 2, ore); c.set(x, y + 1, shade(ore, 1.4));
+  }
+  c.outline(INK);
+}
+
+/**
+ * Draws one 16x16 map cell into a Pix (ground + object). style 0 = green grass, 1 = sand (region 2), 2 = stone hall.
+ * bossGate draws the red boss door on the Stairs cell.
+ */
+function mapCell(t, subjectRgb, style, bossGate, variant) {
+  const c = new Pix(16, 16);
+  const seed = t * 31 + 11 + variant * 7;
+  const grass = C(style === 1 ? 0xc8a86a : 0x76b04e), grassD = C(style === 1 ? 0xb08f52 : 0x5e9a3e), grassL = C(style === 1 ? 0xe6cc90 : 0xa8d872);
+  if (style === 2) {
+    noise(c, C(0x6a6e7c), seed, 0.06); c.fill(0, 0, 16, 1, C(0x4e5260)); c.fill(0, 0, 1, 16, C(0x4e5260));
+    if (hash(1, 1, variant) > 0.6) c.set(5, 9, C(0x4e5260));
+  } else {
+    noise(c, hash(variant, 3, 1) > 0.7 ? grassD : grass, seed, 0.05);
+    for (let i = 0; i < 3; i++) { const x = (hash(i, variant, 5) * 15) | 0, y = (hash(variant, i, 6) * 15) | 0; c.set(x, y, grassL); c.set(x, y + 1, shade(grass, 0.85)); }
+  }
+  switch (t) {
+    case T.Path:
+      noise(c, C(style === 1 ? 0xe2c48a : 0xc9a46a), seed, 0.07);
+      for (let i = 0; i < 3; i++) c.fill((hash(i, 8, variant) * 14) | 0, (hash(8, i, variant) * 14) | 0, 2, 1, C(0xa88450));
+      break;
+    case T.Flower: {
+      const fc = [C(0xff8fb0), C(0xffe07a), C(0xffffff), C(0xb89cff)];
+      for (let i = 0; i < 3; i++) { const x = 2 + ((hash(i, 2, variant) * 11) | 0), y = 2 + ((hash(2, i, variant) * 11) | 0); c.set(x, y, fc[(i + variant) % 4]); c.set(x + 1, y, fc[(i + variant) % 4]); c.set(x, y - 1, C(0x3e7a2e)); }
+      break;
+    }
+    case T.Tree: {
+      const dk = C(style === 1 ? 0x6e7a3a : 0x2e6b3a), md = C(style === 1 ? 0x8a9a48 : 0x3f8a4a), lt = C(style === 1 ? 0xa8b85a : 0x5baa5e);
+      c.fill(7, 0, 2, 3, C(0x6b4520));
+      for (let row = 0; row < 3; row++) { const y = 2 + row * 4, half = 7 - row * 2; c.fill(8 - half, y, half * 2, 5, row === 0 ? dk : md); c.fill(8 - half + 1, y + 3, half * 2 - 3, 1, lt); }
+      c.fill(7, 14, 2, 2, md);
+      if (variant % 5 === 0) for (let x = 0; x < 16; x++) for (let y = 2; y < 16; y++) { const p = c.get(x, y); if (p && same(p, md)) c.set(x, y, C(0x9a5a5a)); }
+      c.outline(INK);
+      break;
+    }
+    case T.Fence:
+      c.fill(0, 6, 16, 2, C(0x9b6a3c)); c.fill(0, 10, 16, 2, C(0x9b6a3c)); c.fill(2, 3, 2, 11, C(0x7a4e28)); c.fill(11, 3, 2, 11, C(0x7a4e28));
+      break;
+    case T.Wall:
+      noise(c, C(0x3a3e4c), seed, 0.08);
+      for (let y = 0; y < 16; y += 4) c.fill(0, y, 16, 1, C(0x2a2d38));
+      for (let y = 0, k = 0; y < 16; y += 4, k++) for (let x = (k % 2) * 4; x < 16; x += 8) c.fill(x, y, 1, 4, C(0x2a2d38));
+      c.fill(0, 15, 16, 1, C(0x5a5e70));
+      break;
+    case T.Water:
+      noise(c, C(style === 1 ? 0x4e9a9a : 0x5db3b0), seed, 0.04);
+      for (let i = 0; i < 3; i++) { const x = ((hash(i, 3, variant) * 10) | 0) + 1, y = 3 + i * 5; c.fill(x, y, 4, 1, C(0xb8f0e8)); }
+      break;
+    case T.Bush:
+      c.ellipse(8, 7.5, 7, 6.5, C(style === 1 ? 0x7a8a3a : 0x3f8a4a)); c.ellipse(6, 9, 3.5, 3, C(style === 1 ? 0x9aaa4a : 0x5baa5e));
+      c.set(10, 6, C(0xff6a8a)); c.set(4, 5, C(0xffe07a)); c.outline(INK);
+      break;
+    case T.Rock: boulder(c, C(0x9aa0ae), null, seed); break;
+    case T.Copper: boulder(c, C(0x8a90a0), C(0xe08a3c), seed); break;
+    case T.Iron: boulder(c, C(0x6a7084), C(0xe6eaf2), seed); break;
+    case T.Crystal: {
+      const cc = C(subjectRgb), hi = shade(cc, 1.5);
+      c.fill(3, 3, 3, 7, cc); c.fill(7, 3, 3, 10, cc); c.fill(11, 3, 3, 6, cc); c.fill(7, 5, 1, 7, hi); c.fill(3, 4, 1, 5, hi);
+      c.fill(2, 2, 13, 1, C(0x3a3550)); c.outline(INK);
+      break;
+    }
+    case T.ChestWood: chest(c, C(0xb0703a), C(0xf2c14e)); break;
+    case T.ChestIron: chest(c, C(0x7d8696), C(0x45e0ff)); break;
+    case T.ChestGold: chest(c, C(0xe8b83a), C(0xffffff)); break;
+    case T.Stairs:
+      if (bossGate) { c.fill(2, 1, 12, 14, C(0x2a0a14)); c.ellipse(8, 8, 5, 6, C(0xff3b4e)); c.ellipse(8, 8, 3, 4, C(0x5a0a1a)); c.outline(INK); break; }
+      c.fill(1, 1, 14, 14, C(0x7a6a58)); c.fill(2, 2, 12, 12, C(0x8e7e6a));
+      c.ellipse(8, 8, 6, 6, C(0xfff2b0)); c.ellipse(8, 8, 4, 4, C(0xffffff)); c.ellipse(8, 8, 2.5, 2.5, C(0xffe07a));
+      break;
+    default: break;
+  }
+  return c;
+}
+
+/** Draws a 16x16 map cell straight into a 2D context at (dx, dy) top-left. */
+export function paintCell(ctx, dx, dy, t, subjectRgb, style, bossGate, variant) {
+  const key = `cell:${t}:${t === T.Crystal ? subjectRgb : 0}:${style}:${bossGate ? 1 : 0}:${variant}`;
+  const s = memo(key, () => mapCell(t, subjectRgb, style, bossGate, variant).sprite(0, 0));
+  ctx.drawImage(s.img, dx, dy);
+}
+
+/** The player (two walk frames, pivot at the feet). */
+export const player = (frame) => memo('player' + frame, () => {
+  const c = new Pix(18, 26);
+  const hair = C(0x7a4a2a), skin = C(0xffd9b8), navy = C(0x23305e), pants = C(0x1c2238);
+  const lift = frame === 1 ? 1 : 0;
+  c.fill(5 + lift, 1, 2, 2, C(0x2a2a3a)); c.fill(10 - lift, 1, 2, 2, C(0x2a2a3a));
+  c.fill(5 + lift, 3, 2, 4, pants); c.fill(10 - lift, 3, 2, 4, pants);
+  c.fill(4, 7, 9, 7, navy); c.fill(7, 8, 3, 6, C(0xe8eef5)); c.fill(8, 9, 1, 4, C(0xe04848));
+  c.fill(3, 8, 1, 5, navy); c.fill(13, 8, 1, 5, navy); c.set(3, 8, skin); c.set(13, 8, skin);
+  c.fill(3, 12, 11, 10, hair);
+  c.fill(5, 14, 7, 7, skin);
+  c.fill(4, 19, 9, 3, hair); c.fill(3, 22, 11, 2, hair); c.fill(6, 23, 4, 1, C(0xa0683c));
+  c.fill(10, 16, 1, 2, INK); c.fill(5, 16, 4, 2, C(0x35e0ff)); c.set(5, 17, C(0xb8f6ff));
+  c.set(8, 15, C(0xd46a7a));
+  c.outline(INK);
+  return c.sprite(0.5, 1 / 26);
+});
+
+/** A noise slime in a subject colour. */
+export const slime = (rgb, squash) => memo(`slime:${rgb}:${squash}`, () => {
+  const c = new Pix(14, 11); const col = C(rgb, 235);
+  if (squash) c.ellipse(7, 3.5, 6, 3.4, col); else c.ellipse(7, 4.5, 5.2, 4.4, col);
+  const ey = squash ? 4 : 5;
+  c.fill(4, ey, 2, 2, C(0xffffff)); c.set(5, ey, INK); c.fill(8, ey, 2, 2, C(0xffffff)); c.set(9, ey, INK);
+  c.set(4, squash ? 6 : 8, shade(col, 1.6)); c.set(5, squash ? 6 : 8, shade(col, 1.6));
+  c.outline(INK);
+  return c.sprite(0.5, 1 / 11);
+});
+
+/** The partner drone. */
+export const drone = () => memo('drone', () => {
+  const c = new Pix(12, 9);
+  c.ellipse(6, 4.5, 5, 3.5, C(0xaeb6c6)); c.fill(3, 4, 6, 2, C(0x1c2238)); c.fill(4, 4, 2, 2, C(0x45e0ff)); c.fill(7, 4, 1, 2, C(0x45e0ff));
+  c.fill(5, 8, 2, 1, C(0xff5a5a)); c.outline(INK);
+  return c.sprite(0.5, 0.5);
+});
+
+/** Bosses: 0 폰 유혹 킹, 1 첫 관문의 감시자, 2 크로노스. open = attacking face. */
+export const boss = (kind, open) => memo(`boss:${kind}:${open}`, () => {
+  const c = new Pix(46, 44); const red = C(0xff3b4e), redHi = C(0xffb0b8);
+  if (kind === 0) {
+    c.fill(9, 4, 28, 36, C(0x22253a)); c.fill(12, 9, 22, 26, open ? C(0xff5a6a) : C(0x2db8e8));
+    c.fill(15, 22, 4, 3, INK); c.fill(27, 22, 4, 3, INK); c.fill(17, 15, 12, 2, INK); c.set(16, 16, INK); c.set(29, 16, INK);
+    c.fill(20, 5, 6, 2, C(0x555a70));
+    c.fill(11, 40, 24, 3, C(0xf2c14e)); for (let i = 0; i < 4; i++) c.fill(12 + i * 6, 43, 3, 1, C(0xf2c14e));
+    c.ellipse(37, 34, 5, 5, red); c.fill(36, 33, 2, 2, C(0xffffff));
+    c.fill(13, 0, 4, 4, C(0x22253a)); c.fill(29, 0, 4, 4, C(0x22253a));
+  } else if (kind === 1) {
+    c.ellipse(23, 19, 20, 17, C(0x3a3f5a)); c.ellipse(23, 19, 17, 14, C(0x4c5275));
+    c.fill(6, 33, 5, 8, C(0x3a3f5a)); c.fill(35, 33, 5, 8, C(0x3a3f5a));
+    c.ellipse(23, 20, 11, open ? 9 : 3, C(0xf4f1e8));
+    c.ellipse(23, 20, 5, open ? 5 : 2, red); c.fill(21, 21, 2, 2, redHi);
+    c.fill(8, 0, 6, 4, C(0x2a2e44)); c.fill(32, 0, 6, 4, C(0x2a2e44));
+  } else {
+    c.fill(8, 0, 30, 4, C(0x8a5a2a)); c.fill(8, 40, 30, 4, C(0x8a5a2a));
+    for (let y = 4; y < 40; y++) { const half = 4 + ((Math.abs(y - 22) * 0.7) | 0); c.fill(23 - half, y, half * 2, 1, C(0xd9b56a)); }
+    c.fill(10, 4, 3, 36, C(0x6b4520)); c.fill(33, 4, 3, 36, C(0x6b4520));
+    c.ellipse(23, 22, 8, 8, C(0xf4f1e8)); c.ellipse(23, 22, open ? 5 : 3, open ? 5 : 3, red);
+    c.fill(23, 22, 1, 6, INK); c.fill(23, 22, 5, 1, INK);
+  }
+  c.outline(INK);
+  return c.sprite(0.5, 1 / 44);
+});
+
+/** Crack shown on a rock being mined. */
+export const crack = () => memo('crack', () => {
+  const c = new Pix(16, 16), k = C(0x000000, 170);
+  const p = [8, 9, 7, 10, 6, 11, 5, 12, 9, 6, 10, 5, 11, 4, 7, 3];
+  for (let i = 0; i < p.length - 1; i += 2) c.set(p[i], p[i + 1], k);
+  c.fill(7, 7, 2, 2, k);
+  return c.sprite(0.5, 0.5);
+});
+
+/** The student's house (5x4 cells plus roof, pivot bottom-left). */
+export const house = () => memo('house', () => {
+  const c = new Pix(80, 84);
+  c.fill(2, 0, 76, 46, C(0xf2e2c0)); c.fill(2, 0, 76, 3, C(0xc9b08a));
+  for (let x = 2; x < 78; x += 6) c.fill(x, 3, 1, 43, C(0xe0cca4));
+  c.fill(33, 0, 14, 26, C(0x8a5a30)); c.fill(35, 2, 10, 22, C(0xa06a3a)); c.set(42, 12, C(0xf2c14e)); c.set(43, 12, C(0xf2c14e));
+  for (const wx of [10, 56]) {
+    c.fill(wx, 18, 14, 14, C(0x6b4520)); c.fill(wx + 2, 20, 10, 10, C(0x9fe0ff)); c.fill(wx + 6, 20, 2, 10, C(0x6b4520)); c.fill(wx + 2, 24, 10, 2, C(0x6b4520));
+    c.fill(wx, 16, 14, 2, C(0x7cc060)); c.set(wx + 3, 17, C(0xff8fb0)); c.set(wx + 9, 17, C(0xffe07a));
+  }
+  for (let y = 46; y < 80; y++) { const inset = (((y - 46) * 38) / 34) | 0; c.fill(inset, y, 80 - inset * 2, 1, (y >> 2) % 2 === 0 ? C(0xc0504a) : C(0xa8403c)); }
+  c.fill(56, 62, 8, 18, C(0x8a7a70)); c.fill(55, 78, 10, 3, C(0x6a5a50));
+  c.outline(INK);
+  return c.sprite(0, 0);
+});
+
+/** 스터디코드 연구소 (pivot bottom-left). */
+export const lab = () => memo('lab', () => {
+  const c = new Pix(96, 92);
+  c.fill(2, 0, 92, 50, C(0xb8c0cc)); for (let y = 0; y < 50; y += 6) c.fill(2, y, 92, 1, C(0x9aa2b0));
+  c.fill(40, 0, 16, 30, C(0x2e5e6e)); c.fill(42, 2, 12, 26, C(0x3e8a9a)); c.fill(47, 2, 2, 26, C(0x2e5e6e));
+  for (const wx of [10, 70]) { c.fill(wx, 18, 16, 18, C(0x2e5e6e)); c.fill(wx + 2, 20, 12, 14, C(0x9ff4ff)); c.fill(wx + 2, 26, 12, 1, C(0x2e5e6e)); }
+  for (let y = 50; y < 76; y++) { const inset = (((y - 50) * 30) / 26) | 0; c.fill(inset, y, 96 - inset * 2, 1, ((y / 3) | 0) % 2 === 0 ? C(0x2e7a8a) : C(0x256a78)); }
+  c.fill(44, 76, 8, 6, C(0x8a93a6)); c.fill(45, 82, 6, 8, C(0x35e0ff)); c.fill(47, 84, 2, 5, C(0xc8faff)); c.fill(46, 90, 4, 2, C(0x35e0ff));
+  c.fill(30, 38, 36, 8, C(0x6b4520)); c.fill(31, 39, 34, 6, C(0xe8c890));
+  c.outline(INK);
+  return c.sprite(0, 0);
+});
+
+/** People: 0 master 차이안, 1 villager, 2 apprentice, 3 woodcutter, 4 merchant. */
+export const npc = (kind) => memo('npc' + kind, () => {
+  const hair = [0x2fb8b0, 0xe8a040, 0x8a5ad0, 0x5a3a20, 0xd04a6a], cloth = [0xf4f6fa, 0x6fa84a, 0x3a5ac0, 0xb0402a, 0x8a6a3a];
+  const c = new Pix(16, 24), skin = C(0xffd9b8), h = C(hair[kind % 5]), cl = C(cloth[kind % 5]);
+  c.fill(5, 0, 2, 3, C(0x2a2a3a)); c.fill(9, 0, 2, 3, C(0x2a2a3a));
+  c.fill(4, 3, 8, 8, cl); if (kind === 0) { c.fill(7, 4, 2, 7, C(0x35c8f0)); c.fill(3, 3, 1, 7, cl); c.fill(12, 3, 1, 7, cl); }
+  c.fill(3, 5, 1, 4, skin); c.fill(12, 5, 1, 4, skin);
+  c.fill(4, 11, 8, 8, skin); c.fill(3, 16, 10, 5, h); c.fill(3, 12, 2, 5, h); c.fill(11, 12, 2, 5, h);
+  c.fill(6, 13, 1, 2, INK); c.fill(9, 13, 1, 2, INK);
+  if (kind === 0) { c.fill(5, 13, 3, 1, C(0x35e0ff)); c.fill(8, 13, 3, 1, C(0x35e0ff)); }
+  if (kind === 3) c.fill(3, 20, 10, 2, C(0xc04a3a));
+  if (kind === 4) { c.fill(2, 20, 12, 1, C(0x8a6a3a)); c.fill(4, 21, 8, 2, C(0x8a6a3a)); }
+  c.outline(INK);
+  return c.sprite(0.5, 1 / 24);
+});
+
+/** Campfire (two frames). */
+export const campfire = (frame) => memo('fire' + frame, () => {
+  const c = new Pix(16, 20), f = frame % 2;
+  c.ellipse(8, 4, 7, 3.5, C(0x6a6a70)); c.ellipse(8, 4.5, 5, 2.4, C(0x3a2a22)); c.fill(4, 4, 8, 2, C(0x8a5a30));
+  c.ellipse(8, 9 + f, 4, 5 + f, C(0xff8a2a)); c.ellipse(8 - f, 9, 2.5, 3.5, C(0xffd24a)); c.ellipse(8, 8, 1.2, 2, C(0xffffff));
+  c.outline(INK);
+  return c.sprite(0.5, 0.15);
+});
+
+/** The expedition start circle. */
+export const startCircle = (glow) => memo('start' + glow, () => {
+  const c = new Pix(32, 32);
+  c.fill(0, 0, 32, 32, C(0x9a7a52)); c.fill(1, 1, 30, 30, C(0xb08e62));
+  c.ellipse(16, 16, 13, 13, C(0x5a4a3a)); c.ellipse(16, 16, 11, 11, glow ? C(0xfff2b0) : C(0xd8c890)); c.ellipse(16, 16, 8, 8, C(0x7a6a58)); c.ellipse(16, 16, 6, 6, glow ? C(0xffffff) : C(0xe8dcb0));
+  return c.sprite(0.5, 0.5);
+});
+
+/** Bonus altar. */
+export const altar = (used) => memo('altar' + used, () => {
+  const c = new Pix(16, 22);
+  c.fill(2, 0, 12, 4, C(0x6a6e7c)); c.fill(4, 4, 8, 6, C(0x8a8e9c)); c.fill(3, 10, 10, 2, C(0x6a6e7c));
+  if (!used) { c.fill(6, 14, 4, 5, C(0x35e0ff)); c.fill(7, 13, 2, 7, C(0x35e0ff)); c.fill(7, 15, 1, 3, C(0xc8faff)); }
+  c.outline(INK);
+  return c.sprite(0.5, 1 / 22);
+});
+
+/** 졸음 박쥐. */
+export const bat = (frame) => memo('bat' + (frame % 2), () => {
+  const c = new Pix(18, 12), body = C(0x6a4a9a), wing = C(0x4a3478);
+  c.ellipse(9, 6, 3.5, 3.5, body);
+  if (frame % 2 === 0) { c.fill(1, 6, 5, 2, wing); c.fill(0, 8, 3, 2, wing); c.fill(12, 6, 5, 2, wing); c.fill(15, 8, 3, 2, wing); }
+  else { c.fill(1, 4, 5, 2, wing); c.fill(0, 2, 3, 2, wing); c.fill(12, 4, 5, 2, wing); c.fill(15, 2, 3, 2, wing); }
+  c.fill(7, 6, 2, 1, C(0xffe07a)); c.fill(10, 6, 2, 1, C(0xffe07a));
+  c.fill(7, 9, 1, 2, body); c.fill(10, 9, 1, 2, body);
+  c.outline(INK);
+  return c.sprite(0.5, 0);
+});
+
+/** 미루기 버섯. */
+export const mushroom = (puff) => memo('mush' + puff, () => {
+  const c = new Pix(16, 16);
+  c.fill(5, 0, 6, 6, C(0xf2e2c0)); c.fill(6, 2, 1, 2, INK); c.fill(9, 2, 1, 2, INK); c.fill(7, 1, 2, 1, C(0xc9b08a));
+  const top = puff ? 10 : 12;
+  c.ellipse(8, puff ? 7.5 : 8.5, 7.5, puff ? 3.5 : 4.5, C(0xc0504a));
+  c.fill(4, top - 3, 2, 2, C(0xfff2e0)); c.fill(10, top - 2, 2, 2, C(0xfff2e0)); c.fill(7, top - 1, 2, 1, C(0xfff2e0));
+  c.outline(INK);
+  return c.sprite(0.5, 0);
+});
+
+/** 알림 벌 (flash = about to dash). */
+export const bee = (frame, flash) => memo(`bee:${frame % 2}:${flash}`, () => {
+  const c = new Pix(16, 14), y = flash ? C(0xffffff) : C(0xffc83a);
+  c.ellipse(8, 6, 5, 4, y); c.fill(6, 3, 1, 6, INK); c.fill(9, 3, 1, 6, INK);
+  const w = C(0xd8f4ff, 220);
+  if (frame % 2 === 0) { c.ellipse(5, 11, 3, 2, w); c.ellipse(11, 11, 3, 2, w); } else { c.ellipse(5, 10, 3, 1.4, w); c.ellipse(11, 10, 3, 1.4, w); }
+  c.fill(12, 5, 1, 1, INK); c.fill(13, 8, 3, 3, C(0xff3b4e)); c.set(14, 9, C(0xffffff));
+  c.outline(INK);
+  return c.sprite(0.5, 0);
+});
+
+/** 시험지 골렘. */
+export const golem = (frame) => memo('golem' + (frame % 2), () => {
+  const c = new Pix(22, 26), step = frame % 2;
+  c.fill(4, step, 5, 5, C(0xd8d4c8)); c.fill(13, 1 - step, 5, 5, C(0xd8d4c8));
+  c.fill(3, 5, 16, 14, C(0xf4f1e8)); for (let yy = 7; yy < 19; yy += 3) c.fill(5, yy, 12, 1, C(0xb8c4d8));
+  c.fill(0, 9, 3, 8, C(0xe0dcd0)); c.fill(19, 9, 3, 8, C(0xe0dcd0));
+  c.fill(5, 19, 12, 6, C(0xf4f1e8)); c.fill(7, 21, 2, 2, C(0xff3b4e)); c.fill(13, 21, 2, 2, C(0xff3b4e));
+  c.fill(8, 13, 6, 1, C(0xff3b4e)); c.fill(13, 12, 1, 1, C(0xff3b4e)); c.fill(7, 14, 1, 1, C(0xff3b4e));
+  c.outline(INK);
+  return c.sprite(0.5, 0);
+});
+
+/** Mushroom spore. */
+export const spore = () => memo('spore', () => {
+  const c = new Pix(8, 8); c.ellipse(4, 4, 3.5, 3.5, C(0xb89cff, 230)); c.ellipse(3, 5, 1.4, 1.4, C(0xffffff)); c.outline(INK);
+  return c.sprite(0.5, 0.5);
+});
+
+/** Focus orb (perk). */
+export const orb = () => memo('orb', () => {
+  const c = new Pix(8, 8); c.ellipse(4, 4, 3.6, 3.6, C(0x35e0ff, 230)); c.ellipse(3.5, 4.5, 1.6, 1.6, C(0xffffff));
+  return c.sprite(0.5, 0.5);
+});
+
+/** Signpost. */
+export const sign = () => memo('sign', () => {
+  const c = new Pix(16, 18);
+  c.fill(7, 0, 2, 10, C(0x6b4520)); c.fill(1, 9, 14, 7, C(0xb0803e)); c.fill(2, 10, 12, 5, C(0xc8945a)); c.fill(4, 12, 8, 1, C(0x6b4520));
+  c.outline(INK);
+  return c.sprite(0.5, 0);
+});
+
+/** Red warning ring for a boss slam (3 cells wide). */
+export const telegraph = () => memo('tele', () => {
+  const c = new Pix(48, 48); c.ellipse(24, 24, 23.5, 23.5, C(0xff3b4e, 200)); c.ellipse(24, 24, 21.5, 21.5, C(0xff3b4e, 70));
+  return c.sprite(0.5, 0.5);
+});
+
+/** Shadow under characters. */
+export const shadowBlob = () => memo('shadow', () => {
+  const c = new Pix(14, 6); c.ellipse(7, 3, 6.5, 2.6, C(0x000000, 90));
+  return c.sprite(0.5, 0.5);
+});

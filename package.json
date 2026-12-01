@@ -1,0 +1,13 @@
+{
+  "name": "academia-code-studia",
+  "private": true,
+  "type": "module",
+  "description": "아카데미아: 코드 스터디아 - web game (src/play) and teacher tools",
+  "scripts": {
+    "test": "vitest run",
+    "serve": "npx --yes http-server src -p 8080 -c-1"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.4"
+  }
+}
