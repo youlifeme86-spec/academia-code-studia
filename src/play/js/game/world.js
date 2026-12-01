@@ -16,6 +16,9 @@ import { dominantSubjectToday } from '../core/ledger.js';
 import { bossForRegion } from '../core/bosses.js';
 import * as Art from './art.js';
 import { sheets, frameRect } from './sprites.js';
+
+/** Unity sheets are drawn this many times their Unity size (a SPUM unit is ~0.7 of a map cell). A sheet's JSON may set its own "scale". */
+const SHEET_SCALE = 1.9;
 import { esc } from './ui.js';
 
 const VILLAGER_LINES = [
@@ -687,9 +690,9 @@ export class World {
   }
 
   /** Draws a frame of a Unity-exported sheet with its feet at (x, y). */
-  #sheetSprite(sheet, anim, x, y, faceLeft, alpha) {
-    const r = frameRect(sheet, anim, this.animT); if (!r) return;
-    const m = sheet.meta, size = m.frameWorld * this.ts, [sx, sy] = this.#toScreen(x, y), ctx = this.ctx;
+  #sheetSprite(sheet, anim, x, y, faceLeft, alpha, t = this.animT) {
+    const r = frameRect(sheet, anim, t); if (!r) return;
+    const m = sheet.meta, size = m.frameWorld * (m.scale ?? SHEET_SCALE) * this.ts, [sx, sy] = this.#toScreen(x, y), ctx = this.ctx;
     const flip = m.facesLeft ? !faceLeft : faceLeft;
     ctx.save(); ctx.globalAlpha = alpha;
     if (flip) { ctx.translate(sx, 0); ctx.scale(-1, 1); ctx.translate(-sx, 0); }
@@ -761,10 +764,15 @@ export class World {
     // player
     const bob = this.moving && !this.popup ? Math.abs(Math.sin(this.animT * 12)) * 0.08 : 0;
     add(p.y, () => {
-      this.#sprite(Art.shadowBlob(), p.x, p.y - 0.4);
+      if (!sheets.player) this.#sprite(Art.shadowBlob(), p.x, p.y - 0.4);   // SPUM sheets carry their own shadow
       const frame = this.moving && Math.floor(this.animT * 8) % 2 === 1 ? 1 : 0;
       const blink = this.invuln > 0 && Math.floor(this.animT * 16) % 2 === 0;
-      if (sheets.player) this.#sheetSprite(sheets.player, this.slashT > -0.2 ? 'attack' : this.moving ? 'run' : 'idle', p.x, p.y - 0.4, this.faceX < 0, blink ? 0.4 : 1);
+      if (sheets.player) {
+        // the attack clip plays once from its first frame over the 0.32 s swing; idle/run loop
+        const swing = this.slashT > -0.2, pm = sheets.player.meta;
+        const t = swing ? (0.12 - this.slashT) / 0.32 * (pm.anims.attack?.frames ?? 8) / pm.fps : this.animT;
+        this.#sheetSprite(sheets.player, swing ? 'attack' : this.moving ? 'run' : 'idle', p.x, p.y - 0.4 + bob, this.faceX < 0, blink ? 0.4 : 1, t);
+      }
       else this.#sprite(Art.player(frame), p.x, p.y - 0.4 + bob, this.faceX < 0, blink ? 0.4 : 1);
       if (this.slashT > 0) this.#drawSlash();
     });
