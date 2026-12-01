@@ -12,7 +12,7 @@ namespace Academia.Core
 
     /// <summary>A saved change to the generated map (a dug or placed cell).</summary>
     [Serializable]
-    public class CellChange { public int x, y; public byte original; public byte now; }
+    public class CellChange { public int x, y; public byte original; public byte now; public int region; }
 
     /// <summary>
     /// Region 1 map: about 3 screens wide, surface in the middle, 3 sky layers up and 4 layers down
@@ -43,7 +43,7 @@ namespace Academia.Core
         /// Builds the map. seed fixes the terrain; daySeed + dominant decide crystal colours
         /// (70% the subject studied most today).
         /// </summary>
-        public static WorldGrid Generate(int seed, int daySeed, Subject dominant)
+        public static WorldGrid Generate(int seed, int daySeed, Subject dominant, int region = 1)
         {
             var g = new WorldGrid();
             var r = new Random(seed);
@@ -68,7 +68,8 @@ namespace Academia.Core
             for (int c = 0; c < 4; c++) g.Carve(r, r.Next(4, W - 4), r.Next(3, 15), r.Next(15, 35));
 
             // ores
-            g.Sprinkle(r, Tile.Copper, 46, 57, 0.05, Tile.Dirt, Tile.Clay);
+            if (region >= 2) g.Sprinkle(r, Tile.Iron, 46, 57, 0.045, Tile.Dirt, Tile.Clay);   // 망각의 성벽: iron near the surface
+            g.Sprinkle(r, Tile.Copper, 46, 57, region >= 2 ? 0.02 : 0.05, Tile.Dirt, Tile.Clay);
             g.Sprinkle(r, Tile.Copper, 16, 45, 0.07, Tile.Stone);
             g.Sprinkle(r, Tile.Iron, 1, 30, 0.035, Tile.Stone, Tile.Deep);
             g.Sprinkle(r, Tile.Crystal, 1, 40, 0.03, Tile.Stone, Tile.Deep);
@@ -118,12 +119,27 @@ namespace Academia.Core
             return g;
         }
 
-        /// <summary>Applies saved digs. Ore, crystal and chest digs from an earlier week are dropped so those tiles return.</summary>
-        public void Apply(List<CellChange> changes)
+        /// <summary>Applies saved digs for one region (region 0 in old saves means region 1).</summary>
+        public void Apply(List<CellChange> changes, int region = 1)
         {
             foreach (var c in changes)
-                if (In(c.x, c.y)) tiles[c.x, c.y] = (Tile)c.now;
+                if ((c.region == region || (c.region == 0 && region == 1)) && In(c.x, c.y)) tiles[c.x, c.y] = (Tile)c.now;
         }
+
+        /// <summary>Boss arena: a closed room around the spawn point with three one-way platforms. Nothing can be dug.</summary>
+        public static WorldGrid GenerateArena()
+        {
+            var g = new WorldGrid();
+            for (int x = 0; x < W; x++)
+                for (int y = 0; y < H; y++)
+                    g.tiles[x, y] = (x >= ArenaLeft && x <= ArenaRight && y > Surface && y <= Surface + 14) ? Tile.Air : Tile.Bedrock;
+            for (int x = ArenaLeft + 3; x <= ArenaLeft + 9; x++) g.tiles[x, Surface + 4] = Tile.Platform;
+            for (int x = ArenaRight - 9; x <= ArenaRight - 3; x++) g.tiles[x, Surface + 4] = Tile.Platform;
+            for (int x = W / 2 - 4; x <= W / 2 + 3; x++) g.tiles[x, Surface + 7] = Tile.Platform;
+            return g;
+        }
+
+        public const int ArenaLeft = 12, ArenaRight = 47;
 
         /// <summary>Removes changes that should reset on a new week (ores and chests respawn, dug dirt stays).</summary>
         public static int ResetWeekly(List<CellChange> changes)

@@ -36,6 +36,11 @@ namespace Academia.Core
         public float mineReach = 3.2f;
         public float attackReach = 2.6f;
 
+        // --- Bosses ---
+        public int bossCost = 40;
+        public int bossSeconds = 120;
+        public float goalBuffMultiplier = 1.5f;   // today's goal reached → boss damage x1.5
+
         // --- Gear ---
         public float enhanceStep = 0.2f;
 

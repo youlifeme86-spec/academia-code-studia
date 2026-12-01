@@ -1,6 +1,7 @@
 // PROTOTYPE - NOT FOR PRODUCTION
 // Placeholder pixel art drawn in code so the prototype runs with no imported assets.
 // Swap these for SPUM / hand-made sprites later.
+using System;
 using System.Collections.Generic;
 using Academia.Core;
 using UnityEngine;
@@ -56,20 +57,25 @@ namespace Academia.Game
         static readonly Color32 Ink = C(0x141428);
 
         /// <summary>A 16x16 terrain tile sprite.</summary>
-        public static Sprite TileSprite(Tile t, int subjectRgb = 0x3D8BFF)
+        public static Sprite TileSprite(Tile t, int subjectRgb = 0x3D8BFF, int region = 1)
         {
             var c = new Canvas(16, 16);
             int seed = (int)t * 31 + 7;
+            // region palette: 1 = 캠퍼스 지하수로 (brown/grey), 2 = 망각의 성벽 (sand/rust)
+            bool r2 = region >= 2;
+            var dirt = C(r2 ? 0xB08A50 : 0x6B4A2E); var grass = C(r2 ? 0xB8A642 : 0x3FAE5A); var grassHi = C(r2 ? 0xE0CC6A : 0x6CD47E);
+            var stone = C(r2 ? 0x8A7461 : 0x5B6275); var stoneK = C(r2 ? 0x6E5B4A : 0x464C5C);
+            var deep = C(r2 ? 0x4A3238 : 0x2E2A44); var deepK = C(r2 ? 0x37252A : 0x221F33);
             switch (t)
             {
-                case Tile.Grass: Noise(c, C(0x6B4A2E), seed, 0.18f); c.Fill(0, 12, 16, 4, C(0x3FAE5A)); for (int x = 0; x < 16; x += 3) c.Set(x, 11, C(0x3FAE5A)); c.Fill(0, 15, 16, 1, C(0x6CD47E)); break;
-                case Tile.Dirt: Noise(c, C(0x6B4A2E), seed, 0.18f); break;
-                case Tile.Clay: Noise(c, C(0xB0643C), seed, 0.15f); for (int y = 3; y < 16; y += 5) c.Fill(0, y, 16, 1, C(0x9A5432)); break;
-                case Tile.Stone: Noise(c, C(0x5B6275), seed, 0.14f); Cracks(c, seed, C(0x464C5C)); break;
-                case Tile.Deep: Noise(c, C(0x2E2A44), seed, 0.18f); Cracks(c, seed, C(0x221F33)); break;
+                case Tile.Grass: Noise(c, dirt, seed, 0.18f); c.Fill(0, 12, 16, 4, grass); for (int x = 0; x < 16; x += 3) c.Set(x, 11, grass); c.Fill(0, 15, 16, 1, grassHi); break;
+                case Tile.Dirt: Noise(c, dirt, seed, 0.18f); break;
+                case Tile.Clay: Noise(c, C(r2 ? 0xC46A3A : 0xB0643C), seed, 0.15f); for (int y = 3; y < 16; y += 5) c.Fill(0, y, 16, 1, C(0x9A5432)); break;
+                case Tile.Stone: Noise(c, stone, seed, 0.14f); Cracks(c, seed, stoneK); break;
+                case Tile.Deep: Noise(c, deep, seed, 0.18f); Cracks(c, seed, deepK); break;
                 case Tile.Bedrock: Noise(c, C(0x15131E), seed, 0.35f); break;
-                case Tile.Copper: Noise(c, C(0x5B6275), seed, 0.14f); Gems(c, seed, C(0xE08A3C), C(0xFFC27A)); break;
-                case Tile.Iron: Noise(c, C(0x2E2A44), seed, 0.14f); Gems(c, seed, C(0xC9CED8), C(0xFFFFFF)); break;
+                case Tile.Copper: Noise(c, stone, seed, 0.14f); Gems(c, seed, C(0xE08A3C), C(0xFFC27A)); break;
+                case Tile.Iron: Noise(c, r2 ? dirt : deep, seed, 0.14f); Gems(c, seed, C(0xC9CED8), C(0xFFFFFF)); break;
                 case Tile.Crystal:
                     Noise(c, C(0x3A3550), seed, 0.14f);
                     var cc = C(subjectRgb); var hi = Shade(cc, 1.5f);
@@ -147,6 +153,51 @@ namespace Academia.Game
             c.Fill(5, 8, 2, 1, C(0xFF5A5A));
             c.Outline(Ink);
             return c.ToSprite(new Vector2(0.5f, 0.5f));
+        }
+
+        /// <summary>
+        /// Boss sprites (pivot at the bottom). kind 0 = 폰 유혹 킹 (weekly), 1 = 첫 관문의 감시자 (region 1),
+        /// 2 = 망각의 성벽 크로노스 (region 2). Every boss has the shared glowing red core.
+        /// </summary>
+        public static Sprite Boss(int kind, bool open)
+        {
+            var c = new Canvas(46, 44);
+            var red = C(0xFF3B4E); var redHi = C(0xFFB0B8);
+            if (kind == 0)
+            {
+                c.Fill(9, 4, 28, 36, C(0x22253A)); c.Fill(12, 9, 22, 26, open ? C(0xFF5A6A) : C(0x2DB8E8));
+                c.Fill(15, 22, 4, 3, Ink); c.Fill(27, 22, 4, 3, Ink); c.Fill(17, 15, 12, 2, Ink); c.Set(16, 16, Ink); c.Set(29, 16, Ink);
+                c.Fill(20, 5, 6, 2, C(0x555A70));
+                c.Fill(11, 40, 24, 3, C(0xF2C14E)); for (int i = 0; i < 4; i++) c.Fill(12 + i * 6, 43, 3, 1, C(0xF2C14E));
+                c.Ellipse(37, 34, 5, 5, red); c.Fill(36, 33, 2, 2, C(0xFFFFFF));
+                c.Fill(13, 0, 4, 4, C(0x22253A)); c.Fill(29, 0, 4, 4, C(0x22253A));
+            }
+            else if (kind == 1)
+            {
+                c.Ellipse(23, 19, 20, 17, C(0x3A3F5A)); c.Ellipse(23, 19, 17, 14, C(0x4C5275));
+                c.Fill(6, 33, 5, 8, C(0x3A3F5A)); c.Fill(35, 33, 5, 8, C(0x3A3F5A));
+                c.Ellipse(23, 20, 11, open ? 9 : 3, C(0xF4F1E8));
+                c.Ellipse(23, 20, 5, open ? 5 : 2, red); c.Fill(21, 21, 2, 2, redHi);
+                c.Fill(8, 0, 6, 4, C(0x2A2E44)); c.Fill(32, 0, 6, 4, C(0x2A2E44));
+            }
+            else
+            {
+                c.Fill(8, 0, 30, 4, C(0x8A5A2A)); c.Fill(8, 40, 30, 4, C(0x8A5A2A));
+                for (int y = 4; y < 40; y++) { int half = 4 + (int)(Math.Abs(y - 22) * 0.7f); c.Fill(23 - half, y, half * 2, 1, C(0xD9B56A)); }
+                c.Fill(10, 4, 3, 36, C(0x6B4520)); c.Fill(33, 4, 3, 36, C(0x6B4520));
+                c.Ellipse(23, 22, 8, 8, C(0xF4F1E8)); c.Ellipse(23, 22, open ? 5 : 3, open ? 5 : 3, red);
+                c.Fill(23, 22, 1, 6, Ink); c.Fill(23, 22, 5, 1, Ink);
+            }
+            c.Outline(Ink);
+            return c.ToSprite(new Vector2(0.5f, 1f / 44f));
+        }
+
+        /// <summary>A shockwave puff that runs along the arena floor.</summary>
+        public static Sprite Shock()
+        {
+            var c = new Canvas(12, 10);
+            c.Ellipse(6, 3, 5.5f, 3.5f, C(0xFF7A3D, 220)); c.Ellipse(6, 3, 3, 2, C(0xFFE07A, 240));
+            return c.ToSprite(new Vector2(0.5f, 0f));
         }
 
         /// <summary>A crack overlay used while a tile is being mined.</summary>
