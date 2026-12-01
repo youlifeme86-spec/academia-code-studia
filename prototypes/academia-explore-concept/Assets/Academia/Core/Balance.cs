@@ -36,6 +36,12 @@ namespace Academia.Core
         public float mineReach = 3.2f;
         public float attackReach = 2.6f;
 
+        // --- Top-down dungeon ---
+        public int dungeonFloors = 7;              // floors per region; the last one holds the region boss
+        public int slimesBase = 3;                 // slimes on floor 1, +1 every two floors
+        public float moveSpeed = 5.5f;
+        public float breakReach = 1.7f;            // how close you must stand to hit a rock or chest
+
         // --- Bosses ---
         public int bossCost = 40;
         public int bossSeconds = 120;

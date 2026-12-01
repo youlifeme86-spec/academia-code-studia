@@ -14,7 +14,8 @@ namespace Academia.Game
     {
         public GaugeLedger ledger = new GaugeLedger();
         public Loadout loadout = new Loadout();
-        public List<CellChange> changes = new List<CellChange>();
+        public List<CellChange> changes = new List<CellChange>();       // old side-view map (unused since the dungeon)
+        public List<string> dungeonBroken = new List<string>();         // rocks broken / chests opened this week
         public string lastDay = "";
         public int lastWeek = -1;
         public int dayOffset;
@@ -33,7 +34,7 @@ namespace Academia.Game
         public Balance balance = new Balance();
         public SaveData data;
         public bool testSpeed;              // 1 second = 1 minute
-        ExploreMode explore;
+        DungeonMode explore;
 
         // timer state
         enum TimerState { Idle, Running, Paused, Check }
@@ -74,7 +75,7 @@ namespace Academia.Game
             Load();
             RollDays();
             EnsureCamera();
-            explore = gameObject.AddComponent<ExploreMode>();
+            explore = gameObject.AddComponent<DungeonMode>();
             explore.enabled = false;
             if (data.ledger.HasGoal) goalDraft = data.ledger.goalMinutes;
         }
@@ -90,6 +91,7 @@ namespace Academia.Game
             if (data.loadout.lastCraftTotals == null || data.loadout.lastCraftTotals.Length != SubjectInfo.Count) data.loadout.lastCraftTotals = new int[SubjectInfo.Count];
             while (data.questState.Count < QuestTitles.Length) data.questState.Add(0);
             if (data.progress == null) data.progress = new Progress();
+            if (data.dungeonBroken == null) data.dungeonBroken = new List<string>();
             data.exploreRegion = Mathf.Clamp(data.exploreRegion, 1, data.progress.unlockedRegion);
         }
 
@@ -111,7 +113,7 @@ namespace Academia.Game
             int week = Week;
             if (week != data.lastWeek)
             {
-                if (data.lastWeek >= 0) { int n = WorldGrid.ResetWeekly(data.changes); if (n > 0) Toast("새 주가 시작돼서 광석과 상자 " + n + "개가 다시 생겼어요"); }
+                if (data.lastWeek >= 0) { data.dungeonBroken.Clear(); Toast("새 주가 시작됐어요. 던전 구조가 바뀌고 바위와 상자가 다시 생겼어요"); }
                 data.lastWeek = week;
             }
             Save();
@@ -199,7 +201,7 @@ namespace Academia.Game
             explore.Begin(this, b.weekly ? data.exploreRegion : b.region, b);
         }
 
-        /// <summary>Called by ExploreMode when an expedition or boss fight ends.</summary>
+        /// <summary>Called by DungeonMode when an expedition or boss fight ends.</summary>
         public void EndExplore(List<KeyValuePair<string, int>> loot, BossDef defeated)
         {
             foreach (var kv in loot) data.loadout.Add(kv.Key, kv.Value);
@@ -255,7 +257,7 @@ namespace Academia.Game
 
         void OnGUI()
         {
-            if (explore != null && explore.enabled) return;   // ExploreMode draws its own HUD
+            if (explore != null && explore.enabled) return;   // DungeonMode draws its own HUD
             float vw = BeginScaledGUI();
             var L = data.ledger;
 
@@ -265,7 +267,7 @@ namespace Academia.Game
             GUI.Label(new Rect(20, 42, 160, 28), "포커스 게이지", sSmall);
             Bar(new Rect(130, 46, 300, 20), L.gauge / (float)balance.gaugeCap);
             GUI.Label(new Rect(440, 40, 200, 30), "<b>" + L.gauge + "</b> / " + balance.gaugeCap, sText);
-            if (GUI.Button(new Rect(vw - 300, 14, 280, 48), "탐험 출발  <size=15>(게이지 " + balance.exploreCost + ")</size>", sBtn)) StartExplore();
+            if (GUI.Button(new Rect(vw - 300, 14, 280, 48), "던전 오르기  <size=15>(게이지 " + balance.exploreCost + ")</size>", sBtn)) StartExplore();
             if (data.progress.unlockedRegion > 1 && GUI.Button(new Rect(vw - 460, 14, 150, 48), "탐험지 바꾸기", sChip))
                 data.exploreRegion = data.exploreRegion % data.progress.unlockedRegion + 1;
 
@@ -473,7 +475,7 @@ namespace Academia.Game
                 {
                     data.exploreRegion = pr.unlockedRegion;
                     Log(pr.unlockedRegion + "지역 " + Progress.RegionName(pr.unlockedRegion) + " 해금");
-                    Toast(pr.unlockedRegion + "지역 " + Progress.RegionName(pr.unlockedRegion) + "이 열렸어요! 철광석이 땅 가까이에 많아요.");
+                    Toast(pr.unlockedRegion + "지역 " + Progress.RegionName(pr.unlockedRegion) + "이 열렸어요! 1층부터 철광석이 나와요.");
                     Save();
                 }
                 GUI.enabled = true;

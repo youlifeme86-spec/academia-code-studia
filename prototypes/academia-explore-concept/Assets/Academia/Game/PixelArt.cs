@@ -210,6 +210,108 @@ namespace Academia.Game
             return c.ToSprite(new Vector2(0.5f, 0.5f));
         }
 
+        // ---------- top-down dungeon ----------
+
+        /// <summary>
+        /// A 16x16 top-down dungeon cell. region 1 = 캠퍼스 지하수로 (slate slabs), 2 = 망각의 성벽 (sandstone).
+        /// locked only matters for stairs (a grate until the floor is cleared; boss gate when bossGate).
+        /// </summary>
+        public static Sprite DungeonSprite(DTile t, int subjectRgb, int region, bool locked = false, bool bossGate = false)
+        {
+            var c = new Canvas(16, 16);
+            bool r2 = region >= 2;
+            var floor = C(r2 ? 0xA88A5C : 0x4A5670); var grout = C(r2 ? 0x7E6642 : 0x3A4358);
+            int seed = (int)t * 31 + 11;
+            if (t != DTile.Wall && t != DTile.Water)
+            {
+                Noise(c, floor, 5, 0.08f);
+                c.Fill(0, 0, 16, 1, grout); c.Fill(0, 8, 16, 1, grout); c.Fill(0, 0, 1, 8, grout); c.Fill(8, 8, 1, 8, grout);
+            }
+            switch (t)
+            {
+                case DTile.Wall:
+                    Noise(c, C(r2 ? 0x8A5A3A : 0x2C3348), seed, 0.1f);
+                    c.Fill(0, 4, 16, 12, C(r2 ? 0xC79A62 : 0x5C6788));
+                    for (int y = 4; y < 16; y += 4) c.Fill(0, y, 16, 1, C(r2 ? 0x9A7048 : 0x434C68));
+                    for (int y = 4, k = 0; y < 16; y += 4, k++) for (int x = (k % 2) * 4; x < 16; x += 8) c.Fill(x, y, 1, 4, C(r2 ? 0x9A7048 : 0x434C68));
+                    c.Fill(0, 15, 16, 1, C(r2 ? 0xE6BE84 : 0x7A86A8));
+                    break;
+                case DTile.Water:
+                    Noise(c, C(r2 ? 0x3E7C8C : 0x2F6FB0), seed, 0.06f);
+                    for (int i = 0; i < 3; i++) { int x = (int)(Hash(i, 3, seed) * 10) + 1, y = 3 + i * 5; c.Fill(x, y, 4, 1, C(0x8FD3FF)); }
+                    break;
+                case DTile.Bush:
+                    c.Ellipse(8, 7.5f, 7, 6.5f, C(r2 ? 0x7A8A3A : 0x2F8A4A)); c.Ellipse(6, 9, 3.5f, 3, C(r2 ? 0x9AAA4A : 0x45B060));
+                    c.Set(10, 6, C(0xFF6A8A)); c.Set(4, 5, C(0xFFE07A)); c.Outline(Ink);
+                    break;
+                case DTile.Rock: Boulder(c, C(0x8A90A0), null, seed); break;
+                case DTile.Copper: Boulder(c, C(0x7E8494), C(0xE08A3C), seed); break;
+                case DTile.Iron: Boulder(c, C(0x5E6478), C(0xE6EAF2), seed); break;
+                case DTile.Crystal:
+                    var cc = C(subjectRgb); var hi = Shade(cc, 1.5f);
+                    c.Fill(3, 3, 3, 7, cc); c.Fill(7, 3, 3, 10, cc); c.Fill(11, 3, 3, 6, cc); c.Fill(7, 5, 1, 7, hi); c.Fill(3, 4, 1, 5, hi);
+                    c.Fill(2, 2, 13, 1, C(0x3A3550)); c.Outline(Ink);
+                    break;
+                case DTile.ChestWood: Chest(c, C(0x9B5E2E), C(0xF2C14E)); break;
+                case DTile.ChestIron: Chest(c, C(0x7D8696), C(0x45E0FF)); break;
+                case DTile.ChestGold: Chest(c, C(0xE8B83A), C(0xFFFFFF)); break;
+                case DTile.Stairs:
+                    if (bossGate)
+                    {
+                        c.Fill(2, 1, 12, 14, C(0x2A0A14)); c.Ellipse(8, 8, 5, 6, C(0xFF3B4E)); c.Ellipse(8, 8, 3, 4, C(0x5A0A1A)); c.Outline(Ink);
+                        break;
+                    }
+                    // stairs going UP: lighter steps toward the top, glowing arrow when open
+                    c.Fill(2, 1, 12, 14, C(0x2A2E40));
+                    for (int i = 0; i < 4; i++) c.Fill(2, 1 + i * 3, 12, 3, Shade(C(0x8A93B0), 0.7f + i * 0.15f));
+                    for (int i = 0; i < 4; i++) c.Fill(2, 3 + i * 3, 12, 1, C(0x3A4058));
+                    if (locked) { for (int x = 2; x < 14; x += 3) c.Fill(x, 1, 1, 14, C(0x9AA0B4)); c.Fill(2, 8, 12, 1, C(0x9AA0B4)); }
+                    else { var g = C(0x7CFFB2); c.Fill(7, 4, 2, 7, g); c.Fill(5, 9, 6, 1, g); c.Fill(6, 10, 4, 1, g); c.Fill(7, 11, 2, 1, g); }
+                    c.Outline(Ink);
+                    break;
+            }
+            return c.ToSprite(new Vector2(0.5f, 0.5f));
+        }
+
+        static void Boulder(Canvas c, Color32 col, Color32? ore, int seed)
+        {
+            c.Ellipse(8, 7, 7, 6, Shade(col, 0.7f)); c.Ellipse(8, 8, 6.5f, 5.5f, col); c.Ellipse(6, 10, 2.5f, 1.6f, Shade(col, 1.3f));
+            if (ore.HasValue)
+                for (int i = 0; i < 3; i++)
+                {
+                    int x = (int)(Hash(i, 1, seed) * 8) + 4, y = (int)(Hash(i, 2, seed) * 6) + 4;
+                    c.Fill(x, y, 2, 2, ore.Value); c.Set(x, y + 1, Shade(ore.Value, 1.4f));
+                }
+            c.Outline(Ink);
+        }
+
+        /// <summary>A red ring that warns where a boss attack will land (pivot centre, 3 tiles wide).</summary>
+        public static Sprite Telegraph()
+        {
+            var c = new Canvas(48, 48);
+            c.Ellipse(24, 24, 23.5f, 23.5f, C(0xFF3B4E, 200)); c.Ellipse(24, 24, 21.5f, 21.5f, C(0xFF3B4E, 70));
+            return c.ToSprite(new Vector2(0.5f, 0.5f));
+        }
+
+        /// <summary>A short white arc shown when the player swings (pivot at the player side).</summary>
+        public static Sprite Slash()
+        {
+            var c = new Canvas(16, 16);
+            for (int a = -50; a <= 50; a += 4)
+            {
+                float rad = a * Mathf.Deg2Rad;
+                for (float rr = 9f; rr < 13f; rr += 0.7f) c.Set((int)(Mathf.Cos(rad) * rr), (int)(8 + Mathf.Sin(rad) * rr), C(0xFFFFFF, (byte)(rr > 11.5f ? 255 : 150)));
+            }
+            return c.ToSprite(new Vector2(0f, 0.5f));
+        }
+
+        /// <summary>A soft dark ellipse drawn under characters.</summary>
+        public static Sprite ShadowBlob()
+        {
+            var c = new Canvas(14, 6); c.Ellipse(7, 3, 6.5f, 2.6f, C(0x000000, 90));
+            return c.ToSprite(new Vector2(0.5f, 0.5f));
+        }
+
         /// <summary>A 1x1 solid texture for IMGUI panels.</summary>
         public static Texture2D Solid(Color col)
         {

@@ -5,6 +5,7 @@
     "maxPauses": 2, "maxPauseSeconds": 600,
     "exploreCost": 30, "exploreSeconds": 300, "playerHearts": 5, "deathKeepRatio": 0.5,
     "mineReach": 3.2, "attackReach": 2.6,
+    "dungeonFloors": 7, "slimesBase": 3, "moveSpeed": 5.5, "breakReach": 1.7,
     "bossCost": 40, "bossSeconds": 120, "goalBuffMultiplier": 1.5,
     "enhanceStep": 0.2
 }
