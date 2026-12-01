@@ -945,6 +945,7 @@ namespace Academia.Game
         void OnGUI()
         {
             if (map == null || player == null) return;
+            if (Screen.height > Screen.width) return;   // portrait: AcademiaApp shows "rotate your phone"
             var e = Event.current;
             Vector2 raw = e.mousePosition;
             float vw = app.BeginScaledGUI();

@@ -335,8 +335,21 @@ namespace Academia.Game
         // ---------- UI ----------
         float U, VW; const float VH = 720f;
 
+        Font fontR, fontB;
+
+        /// <summary>Korean font shipped in Resources/Fonts (WebGL has no system Korean font).</summary>
+        void LoadFonts()
+        {
+            if (fontR != null) return;
+            fontR = Resources.Load<Font>("Fonts/NanumSquareRoundR");
+            fontB = Resources.Load<Font>("Fonts/NanumSquareRoundB");
+            if (fontB == null) fontB = fontR;
+        }
+
         void Styles()
         {
+            LoadFonts();
+            if (fontR != null) GUI.skin.font = fontR;
             if (sTitle != null) return;
             sTitle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, richText = true }; sTitle.normal.textColor = new Color(0.85f, 0.95f, 1f);
             sText = new GUIStyle(GUI.skin.label) { fontSize = 19, wordWrap = true, richText = true }; sText.normal.textColor = new Color(0.86f, 0.9f, 0.98f);
@@ -345,6 +358,13 @@ namespace Academia.Game
             sBtn.normal.background = PixelArt.Solid(new Color32(0x22, 0x3A, 0x6E, 255)); sBtn.hover.background = PixelArt.Solid(new Color32(0x2D, 0x4C, 0x8E, 255)); sBtn.active.background = PixelArt.Solid(new Color32(0x35, 0xC8, 0xF0, 255));
             sBtn.normal.textColor = sBtn.hover.textColor = Color.white; sBtn.active.textColor = new Color32(0x10, 0x14, 0x2A, 255);
             sChip = new GUIStyle(sBtn) { fontSize = 17, fontStyle = FontStyle.Normal };
+            if (fontR != null)
+            {
+                // a real bold face looks cleaner than Unity's fake bold
+                sTitle.font = fontB; sTitle.fontStyle = FontStyle.Normal;
+                sBtn.font = fontB; sBtn.fontStyle = FontStyle.Normal;
+                sText.font = sSmall.font = sChip.font = fontR;
+            }
             sChip.onNormal.background = sChip.onHover.background = PixelArt.Solid(new Color32(0x35, 0xC8, 0xF0, 255)); sChip.onNormal.textColor = sChip.onHover.textColor = new Color32(0x10, 0x14, 0x2A, 255);
             sPanel = new GUIStyle(GUI.skin.box); sPanel.normal.background = PixelArt.Solid(new Color32(0x16, 0x1E, 0x3C, 235));
             sBar = new GUIStyle(); sBar.normal.background = PixelArt.Solid(new Color32(0x0B, 0x10, 0x22, 255));
@@ -377,6 +397,8 @@ namespace Academia.Game
         void OnGUI()
         {
             float vw = BeginScaledGUI();
+            if (Screen.height > Screen.width) { RotateHint(vw); return; }
+            GUI.depth = 0;
             if (!data.inHouse)
             {
                 // the world draws its own HUD; only tools and toasts here
@@ -427,6 +449,15 @@ namespace Academia.Game
             if (timer == TimerState.Check) CheckPopup(vw);
             if (confirm != 0 && ConfirmPopup(vw)) return;
             if (toastT > 0) { GUI.Box(new Rect(vw / 2 - 330, 80, 660, 46), GUIContent.none, sPanel); GUI.Label(new Rect(vw / 2 - 318, 88, 640, 34), toast, sText); }
+        }
+
+        /// <summary>Phones held upright: the game is landscape-only, so ask to rotate.</summary>
+        void RotateHint(float vw)
+        {
+            GUI.depth = -100;
+            GUI.Box(new Rect(0, 0, vw, VH), GUIContent.none, sBar);
+            var c = new GUIStyle(sTitle) { alignment = TextAnchor.MiddleCenter, wordWrap = true, fontSize = 34 };
+            GUI.Label(new Rect(20, VH / 2 - 120, vw - 40, 240), "휴대폰을 <color=#35C8F0>가로로</color> 돌려 주세요\n\n<size=24>아카데미아는 가로 화면에서 플레이해요</size>", c);
         }
 
         void DeskTab()
