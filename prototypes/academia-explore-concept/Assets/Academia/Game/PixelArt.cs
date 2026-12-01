@@ -367,6 +367,68 @@ namespace Academia.Game
             return c.ToSprite(new Vector2(0.5f, 1f / 22f));
         }
 
+        // ---------- field monsters (pivot at the bottom) ----------
+
+        /// <summary>졸음 박쥐: sleepy purple bat, wings up/down.</summary>
+        public static Sprite Bat(int frame)
+        {
+            var c = new Canvas(18, 12); var body = C(0x6A4A9A); var wing = C(0x4A3478);
+            c.Ellipse(9, 6, 3.5f, 3.5f, body);
+            if (frame % 2 == 0) { c.Fill(1, 6, 5, 2, wing); c.Fill(0, 8, 3, 2, wing); c.Fill(12, 6, 5, 2, wing); c.Fill(15, 8, 3, 2, wing); }
+            else { c.Fill(1, 4, 5, 2, wing); c.Fill(0, 2, 3, 2, wing); c.Fill(12, 4, 5, 2, wing); c.Fill(15, 2, 3, 2, wing); }
+            c.Fill(7, 6, 2, 1, C(0xFFE07A)); c.Fill(10, 6, 2, 1, C(0xFFE07A));   // half-closed sleepy eyes
+            c.Fill(7, 9, 1, 2, body); c.Fill(10, 9, 1, 2, body);
+            c.Outline(Ink);
+            return c.ToSprite(new Vector2(0.5f, 0f));
+        }
+
+        /// <summary>미루기 버섯: lazy mushroom that puffs spores (puff = cap squashed).</summary>
+        public static Sprite Mushroom(bool puff)
+        {
+            var c = new Canvas(16, 16);
+            c.Fill(5, 0, 6, 6, C(0xF2E2C0)); c.Fill(6, 2, 1, 2, Ink); c.Fill(9, 2, 1, 2, Ink); c.Fill(7, 1, 2, 1, C(0xC9B08A));
+            int top = puff ? 10 : 12;
+            c.Ellipse(8, puff ? 7.5f : 8.5f, 7.5f, puff ? 3.5f : 4.5f, C(0xC0504A));
+            c.Fill(4, top - 3, 2, 2, C(0xFFF2E0)); c.Fill(10, top - 2, 2, 2, C(0xFFF2E0)); c.Fill(7, top - 1, 2, 1, C(0xFFF2E0));
+            c.Outline(Ink);
+            return c.ToSprite(new Vector2(0.5f, 0f));
+        }
+
+        /// <summary>알림 벌: notification bee with a red badge; flash = about to dash.</summary>
+        public static Sprite Bee(int frame, bool flash)
+        {
+            var c = new Canvas(16, 14);
+            var y = flash ? C(0xFFFFFF) : C(0xFFC83A);
+            c.Ellipse(8, 6, 5, 4, y); c.Fill(6, 3, 1, 6, Ink); c.Fill(9, 3, 1, 6, Ink);
+            var w = C(0xD8F4FF, 220);
+            if (frame % 2 == 0) { c.Ellipse(5, 11, 3, 2, w); c.Ellipse(11, 11, 3, 2, w); } else { c.Ellipse(5, 10, 3, 1.4f, w); c.Ellipse(11, 10, 3, 1.4f, w); }
+            c.Fill(12, 5, 1, 1, Ink); c.Fill(13, 8, 3, 3, C(0xFF3B4E)); c.Set(14, 9, C(0xFFFFFF));
+            c.Outline(Ink);
+            return c.ToSprite(new Vector2(0.5f, 0f));
+        }
+
+        /// <summary>시험지 골렘: a stack of exam papers with a red-pen face.</summary>
+        public static Sprite Golem(int frame)
+        {
+            var c = new Canvas(22, 26);
+            int step = frame % 2;
+            c.Fill(4, 0 + step, 5, 5, C(0xD8D4C8)); c.Fill(13, 1 - step, 5, 5, C(0xD8D4C8));
+            c.Fill(3, 5, 16, 14, C(0xF4F1E8)); for (int yy = 7; yy < 19; yy += 3) c.Fill(5, yy, 12, 1, C(0xB8C4D8));
+            c.Fill(0, 9, 3, 8, C(0xE0DCD0)); c.Fill(19, 9, 3, 8, C(0xE0DCD0));
+            c.Fill(5, 19, 12, 6, C(0xF4F1E8)); c.Fill(7, 21, 2, 2, C(0xFF3B4E)); c.Fill(13, 21, 2, 2, C(0xFF3B4E));
+            c.Fill(8, 13, 6, 1, C(0xFF3B4E)); c.Fill(13, 12, 1, 1, C(0xFF3B4E)); c.Fill(7, 14, 1, 1, C(0xFF3B4E));   // a red "check" scribble
+            c.Outline(Ink);
+            return c.ToSprite(new Vector2(0.5f, 0f));
+        }
+
+        /// <summary>A sleepy spore shot by the mushroom.</summary>
+        public static Sprite Spore()
+        {
+            var c = new Canvas(8, 8); c.Ellipse(4, 4, 3.5f, 3.5f, C(0xB89CFF, 230)); c.Ellipse(3, 5, 1.4f, 1.4f, C(0xFFFFFF));
+            c.Outline(Ink);
+            return c.ToSprite(new Vector2(0.5f, 0.5f));
+        }
+
         /// <summary>A small glowing focus orb that circles the player (perk).</summary>
         public static Sprite Orb()
         {

@@ -31,7 +31,7 @@ namespace Academia.Core
         public readonly int W, H;
         public readonly DTile[,] tiles;
         public readonly Subject[,] crystalSubject;
-        public readonly List<int[]> slimeSpawns = new List<int[]>();
+        public readonly List<int[]> slimeSpawns = new List<int[]>();   // x, y, MonsterKind
         public readonly List<Spot> spots = new List<Spot>();
         public int spawnX, spawnY, gateX = -1, gateY = -1;
         public int region;
@@ -268,7 +268,7 @@ namespace Academia.Core
                 {
                     int x = r.Next(1, W - 1), y = r.Next(Math.Max(y0, 8), y1 + 1);
                     if (!reach[x, y] || g.tiles[x, y] != DTile.Floor) continue;
-                    g.slimeSpawns.Add(new[] { x, y }); got++;
+                    g.slimeSpawns.Add(new[] { x, y, (int)Monsters.Pick(s, r) }); got++;
                 }
                 if (s == 3 || s == 6)
                 {

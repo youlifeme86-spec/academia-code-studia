@@ -18,9 +18,13 @@ namespace Academia.Game
 
         class Slime
         {
-            public TopBody b; public SpriteRenderer sr, shadow; public int hp, maxHp; public bool aggro;
-            public float moveT, hurtT, kx, ky, dx, dy, orbCd; public Subject subject; public Sprite normal, squash;
+            public TopBody b; public SpriteRenderer sr, shadow; public int hp, maxHp, state; public bool aggro;
+            public float moveT, hurtT, kx, ky, dx, dy, orbCd, stateT, tx, ty; public Subject subject; public Sprite normal, squash, alt;
+            public MonsterKind kind; public MonsterStats st;
         }
+        class Shot { public float x, y, vx, vy, life; public SpriteRenderer sr; }
+        readonly List<Shot> shots = new List<Shot>();
+        Sprite sporeSprite;
         class Floater { public Vector3 pos; public string text; public Color col; public float t; }
         class SpotView { public Spot spot; public SpriteRenderer sr; public bool used; }
 
@@ -129,7 +133,7 @@ namespace Academia.Game
             gateIsBoss = rb != null && region == app.data.progress.unlockedRegion && app.data.progress.CanFightRegionBoss(app.data.loadout.GearScore(b));
             BuildMap();
             player = new TopBody(map.spawnX + 0.5f, map.spawnY + 0.5f, 0.32f);
-            foreach (var s in map.slimeSpawns) { int sec = FieldGen.SectionOf(s[1], sections); SpawnSlime(s[0] + 0.5f, s[1] + 0.5f, 2 + sec / 3, false); }
+            foreach (var s in map.slimeSpawns) { int sec = FieldGen.SectionOf(s[1], sections); SpawnSlime(s[0] + 0.5f, s[1] + 0.5f, sec, false, (MonsterKind)s[2]); }
             StartRunState(b.exploreSeconds + 20 * PetTier);
             MakeMinimap();
             var cam = Camera.main; if (cam != null) cam.orthographicSize = 6.5f;
@@ -177,7 +181,7 @@ namespace Academia.Game
         {
             if (mapRoot != null) Destroy(mapRoot);
             mapRoot = new GameObject("Map"); mapRoot.transform.SetParent(root.transform);
-            slimes.Clear(); spots.Clear(); hits.Clear(); bossSr = null; fireSr = null; startSr = null;
+            slimes.Clear(); spots.Clear(); hits.Clear(); shots.Clear(); bossSr = null; fireSr = null; startSr = null;
             crackSr = MakeSprite("Crack", PixelArt.Crack(), 5000, mapRoot.transform); crackSr.enabled = false;
             var gridGo = new GameObject("Grid"); gridGo.transform.SetParent(mapRoot.transform);
             gridGo.AddComponent<Grid>();
@@ -235,11 +239,20 @@ namespace Academia.Game
 
         void Paint(int x, int y) { tilemap.SetTile(new Vector3Int(x, y, 0), TileFor(map.tiles[x, y], x, y)); }
 
-        void SpawnSlime(float x, float y, int hp, bool aggro)
+        void SpawnSlime(float x, float y, int section, bool aggro, MonsterKind kind = MonsterKind.Slime)
         {
             var subj = (Subject)rng.Next(0, SubjectInfo.Count);
             int rgb = SubjectInfo.CrystalRgb(subj);
-            var sl = new Slime { b = new TopBody(x, y, 0.35f), subject = subj, hp = hp, maxHp = hp, aggro = aggro, normal = PixelArt.Slime(rgb, false), squash = PixelArt.Slime(rgb, true), moveT = (float)rng.NextDouble() };
+            var st = Monsters.Stats(kind, section);
+            var sl = new Slime { b = new TopBody(x, y, kind == MonsterKind.Golem ? 0.5f : 0.35f), subject = subj, hp = st.hp, maxHp = st.hp, aggro = aggro, kind = kind, st = st, moveT = (float)rng.NextDouble(), stateT = 1f + (float)rng.NextDouble() };
+            switch (kind)
+            {
+                case MonsterKind.Bat: sl.normal = PixelArt.Bat(0); sl.squash = PixelArt.Bat(1); break;
+                case MonsterKind.Mushroom: sl.normal = PixelArt.Mushroom(false); sl.squash = PixelArt.Mushroom(true); break;
+                case MonsterKind.Bee: sl.normal = PixelArt.Bee(0, false); sl.squash = PixelArt.Bee(1, false); sl.alt = PixelArt.Bee(0, true); break;
+                case MonsterKind.Golem: sl.normal = PixelArt.Golem(0); sl.squash = PixelArt.Golem(1); break;
+                default: sl.normal = PixelArt.Slime(rgb, false); sl.squash = PixelArt.Slime(rgb, true); break;
+            }
             sl.shadow = MakeSprite("SlimeShadow", PixelArt.ShadowBlob(), -1, mapRoot.transform);
             sl.sr = MakeSprite("Slime", sl.normal, 0, mapRoot.transform);
             slimes.Add(sl);
@@ -444,25 +457,80 @@ namespace Academia.Game
             foreach (var s in slimes)
             {
                 if (s.hp <= 0) continue;
-                s.moveT -= dt; s.hurtT -= dt; s.orbCd -= dt;
+                s.moveT -= dt; s.hurtT -= dt; s.orbCd -= dt; s.stateT -= dt;
                 float d = player.Dist(s.b.x, s.b.y);
-                if (d < 2.6f || mode == Mode.Boss) s.aggro = true;
-                if (s.moveT <= 0)
+                if (d < s.st.aggroRange || mode == Mode.Boss) s.aggro = true;
+                float ux = (player.x - s.b.x) / Mathf.Max(d, 0.01f), uy = (player.y - s.b.y) / Mathf.Max(d, 0.01f);
+                float lift = 0f; bool alt = false;
+                switch (s.kind)
                 {
-                    s.moveT = 0.9f + (float)rng.NextDouble() * 0.5f;
-                    if (s.aggro && d < 9f) { s.dx = (player.x - s.b.x) / Mathf.Max(d, 0.01f); s.dy = (player.y - s.b.y) / Mathf.Max(d, 0.01f); }
-                    else { float a = (float)rng.NextDouble() * Mathf.PI * 2f; s.dx = Mathf.Cos(a); s.dy = Mathf.Sin(a); }
+                    case MonsterKind.Bat:   // flutters toward you in a zigzag once awake
+                        {
+                            float wob = Mathf.Sin(animT * 7f + s.b.x) * 0.8f;
+                            float vx = s.aggro ? (ux - uy * wob) * s.st.speed : Mathf.Cos(animT + s.b.y) * 0.6f;
+                            float vy = s.aggro ? (uy + ux * wob) * s.st.speed : Mathf.Sin(animT * 1.3f + s.b.x) * 0.6f;
+                            s.b.Move((vx + s.kx) * dt, (vy + s.ky) * dt, map);
+                            lift = 0.6f + Mathf.Sin(animT * 6f) * 0.12f;
+                            alt = (int)(animT * 10) % 2 == 1;
+                        }
+                        break;
+                    case MonsterKind.Mushroom:   // never moves; puffs a spore at you
+                        if (s.aggro && d < s.st.aggroRange + 1f && s.stateT <= 0)
+                        {
+                            s.stateT = 2.2f;
+                            var sh = new Shot { x = s.b.x, y = s.b.y + 0.2f, vx = ux * 4.2f, vy = uy * 4.2f, life = 2.2f };
+                            if (sporeSprite == null) sporeSprite = PixelArt.Spore();
+                            sh.sr = MakeSprite("Spore", sporeSprite, 0, mapRoot.transform); shots.Add(sh);
+                        }
+                        alt = s.stateT > 1.9f;
+                        s.b.Move(s.kx * dt, s.ky * dt, map);
+                        break;
+                    case MonsterKind.Bee:   // hovers, flashes, then dashes in a straight line
+                        if (s.state == 0)
+                        {
+                            s.b.Move((Mathf.Cos(animT * 2f + s.b.y) * 0.8f + s.kx) * dt, (Mathf.Sin(animT * 2.4f) * 0.8f + s.ky) * dt, map);
+                            if (s.aggro && s.stateT <= 0) { s.state = 1; s.stateT = 0.5f; s.tx = ux; s.ty = uy; }
+                        }
+                        else if (s.state == 1) { alt = true; if (s.stateT <= 0) { s.state = 2; s.stateT = 0.5f; } }
+                        else
+                        {
+                            float ox = s.b.x, oy = s.b.y;
+                            s.b.Move(s.tx * s.st.speed * dt, s.ty * s.st.speed * dt, map);
+                            if (s.stateT <= 0 || Mathf.Abs(s.b.x - ox) + Mathf.Abs(s.b.y - oy) < 0.01f) { s.state = 0; s.stateT = 1.6f + (float)rng.NextDouble(); }
+                        }
+                        lift = 0.5f + Mathf.Sin(animT * 9f) * 0.08f;
+                        break;
+                    default:   // slime hops, golem plods
+                        {
+                            if (s.moveT <= 0)
+                            {
+                                s.moveT = s.kind == MonsterKind.Golem ? 0.6f : 0.9f + (float)rng.NextDouble() * 0.5f;
+                                if (s.aggro && d < 9f) { s.dx = ux; s.dy = uy; }
+                                else { float a = (float)rng.NextDouble() * Mathf.PI * 2f; s.dx = Mathf.Cos(a); s.dy = Mathf.Sin(a); }
+                            }
+                            bool hopping = s.kind == MonsterKind.Golem || s.moveT > 0.45f;
+                            float sp = hopping ? (s.aggro ? s.st.speed : s.st.speed * 0.35f) : 0f;
+                            s.b.Move((s.dx * sp + s.kx) * dt, (s.dy * sp + s.ky) * dt, map);
+                            if (s.kind == MonsterKind.Slime) { lift = hopping ? Mathf.Sin((s.moveT - 0.45f) / 0.5f * Mathf.PI) * 0.25f : 0f; alt = !hopping; }
+                            else alt = (int)(animT * 4) % 2 == 1 && sp > 0;
+                        }
+                        break;
                 }
-                bool hopping = s.moveT > 0.45f;
-                float sp = hopping ? (s.aggro ? 2.6f : 0.9f) : 0f;
-                s.b.Move((s.dx * sp + s.kx) * dt, (s.dy * sp + s.ky) * dt, map);
                 s.kx *= 0.85f; s.ky *= 0.85f;
-                s.sr.sprite = hopping ? s.normal : s.squash;
+                s.sr.sprite = s.kind == MonsterKind.Bee && s.state == 1 && (int)(animT * 14) % 2 == 0 ? s.alt : (alt ? s.squash : s.normal);
                 s.sr.color = s.hurtT > 0 ? new Color(1f, 0.55f, 0.55f) : Color.white;
-                float lift = hopping ? Mathf.Sin((s.moveT - 0.45f) / 0.5f * Mathf.PI) * 0.25f : 0f;
-                Place(s.sr, s.b.x, s.b.y - 0.35f + lift, s.b.y);
-                Place(s.shadow, s.b.x, s.b.y - 0.35f, s.b.y + 0.01f);
+                float foot = s.kind == MonsterKind.Golem ? 0.5f : 0.35f;
+                Place(s.sr, s.b.x, s.b.y - foot + lift, s.b.y);
+                Place(s.shadow, s.b.x, s.b.y - foot, s.b.y + 0.01f);
                 if (s.aggro && player.Overlaps(s.b) && Hurt(s.b.x, s.b.y)) return true;
+            }
+            for (int i = shots.Count - 1; i >= 0; i--)
+            {
+                var sh = shots[i];
+                sh.life -= dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+                sh.sr.transform.position = new Vector3(sh.x, sh.y + 0.3f, 0); sh.sr.sortingOrder = Order(sh.y) + 1;
+                if (sh.life <= 0 || map.Solid(Mathf.FloorToInt(sh.x), Mathf.FloorToInt(sh.y))) { Destroy(sh.sr.gameObject); shots.RemoveAt(i); continue; }
+                if (player.Dist(sh.x, sh.y) < 0.5f) { Destroy(sh.sr.gameObject); shots.RemoveAt(i); if (Hurt(sh.x, sh.y)) return true; }
             }
             return false;
         }
@@ -577,10 +645,19 @@ namespace Academia.Game
             if (s.hp > 0) return;
             s.sr.gameObject.SetActive(false); s.shadow.gameObject.SetActive(false);
             if (mode == Mode.Boss) return;   // boss minions drop nothing
-            AddLoot("gel", 1 + rng.Next(0, 2), s.b.x, s.b.y + 0.6f);
-            if (rng.NextDouble() < 0.3) AddLoot(SubjectInfo.CrystalId(s.subject), 1, s.b.x, s.b.y + 1.1f);
+            switch (s.kind)
+            {
+                case MonsterKind.Golem: AddLoot(region >= 2 || rng.NextDouble() < 0.5 ? "iron" : "copper", 2, s.b.x, s.b.y + 0.6f); if (rng.NextDouble() < 0.6) AddLoot(SubjectInfo.CrystalId(dominant), 1, s.b.x, s.b.y + 1.1f); break;
+                case MonsterKind.Bee: AddLoot("copper", 1, s.b.x, s.b.y + 0.6f); break;
+                case MonsterKind.Mushroom: AddLoot("clay", 1 + rng.Next(0, 2), s.b.x, s.b.y + 0.6f); AddLoot("gel", 1, s.b.x, s.b.y + 1.1f); break;
+                case MonsterKind.Bat: AddLoot("gel", 1, s.b.x, s.b.y + 0.6f); break;
+                default:
+                    AddLoot("gel", 1 + rng.Next(0, 2), s.b.x, s.b.y + 0.6f);
+                    if (rng.NextDouble() < 0.3) AddLoot(SubjectInfo.CrystalId(s.subject), 1, s.b.x, s.b.y + 1.1f);
+                    break;
+            }
             QuestDone(questBook.OnKill());
-            int ups = perks.AddXp(1 + FieldGen.SectionOf(Mathf.FloorToInt(s.b.y), sections) / 3);
+            int ups = perks.AddXp(s.st.xp);
             if (ups > 0) { pendingLevelUps += ups; Float(player.x, player.y + 2f, "레벨 업! Lv." + perks.level, new Color(1f, 0.95f, 0.4f)); OpenPerk(); }
         }
 
@@ -684,7 +761,7 @@ namespace Academia.Game
                         int alive = 0; foreach (var s in slimes) if (s.hp > 0) alive++;
                         if (alive < 4)
                         {
-                            SpawnSlime(Mathf.Clamp(bb.x - 2f, 2, map.W - 2), bb.y, 2, true); SpawnSlime(Mathf.Clamp(bb.x + 2f, 2, map.W - 2), bb.y, 2, true);
+                            SpawnSlime(Mathf.Clamp(bb.x - 2f, 2, map.W - 2), bb.y, 1, true); SpawnSlime(Mathf.Clamp(bb.x + 2f, 2, map.W - 2), bb.y, 1, true);
                             Float(bb.x, bb.y + 2.6f, boss.kind == 0 ? "알림 폭탄!" : "노이즈 소환!", new Color(1f, 0.6f, 0.4f));
                         }
                         bossT = idle;
@@ -918,7 +995,7 @@ namespace Academia.Game
                 if (InRun)
                 {
                     WorldBar(cam, u, player.x, player.y + 1.35f, hearts / (float)maxHearts, new Color(0.3f, 0.95f, 0.4f));
-                    foreach (var s in slimes) if (s.hp > 0 && s.hp < s.maxHp) WorldBar(cam, u, s.b.x, s.b.y + 0.75f, s.hp / (float)s.maxHp, new Color(1f, 0.3f, 0.3f));
+                    foreach (var s in slimes) if (s.hp > 0 && s.hp < s.maxHp) WorldBar(cam, u, s.b.x, s.b.y + (s.kind == MonsterKind.Golem ? 1.4f : s.kind == MonsterKind.Bat || s.kind == MonsterKind.Bee ? 1.3f : 0.75f), s.hp / (float)s.maxHp, new Color(1f, 0.3f, 0.3f));
                 }
                 foreach (var fl in floaters)
                 {
