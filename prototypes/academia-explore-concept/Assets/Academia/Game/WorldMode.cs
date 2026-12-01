@@ -80,6 +80,8 @@ namespace Academia.Game
         int PetTier { get { return Catalog.Find(app.data.loadout.equipped[(int)Slot.Pet]).tier; } }
         int PickTier { get { return Catalog.Find(app.data.loadout.equipped[(int)Slot.Tool]).tier; } }
         bool InRun { get { return mode != Mode.Town; } }
+        /// <summary>True while walking in town (no run or boss fight).</summary>
+        public bool InTown { get { return mode == Mode.Town; } }
 
         /// <summary>Hooks the world to the app. Call once.</summary>
         public void Init(AcademiaApp owner)
