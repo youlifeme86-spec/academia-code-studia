@@ -394,14 +394,15 @@ const caveCode = (open) => memo('cave' + open, () => {
  * Hotspots: ROOM_SPOTS (x, y from the top-left in px) — the house screen puts buttons on them.
  */
 export const ROOM_W = 192, ROOM_H = 108;
+/** Furniture spots: x/y/w/h in code-room pixels, pct = [x, y, w, h] in % of the drawn interior (assets/rooms/home.png). */
 export const ROOM_SPOTS = [
-  { id: 'desk', label: '책상 · 오늘 할 일', x: 18, y: 50, w: 44, h: 36 },
-  { id: 'bench', label: '작업대', x: 70, y: 56, w: 34, h: 30 },
-  { id: 'chest', label: '가방 상자', x: 110, y: 70, w: 22, h: 18 },
-  { id: 'shelf', label: '트로피 장식장', x: 138, y: 18, w: 36, h: 44 },
-  { id: 'books', label: '도감 책장', x: 4, y: 12, w: 26, h: 36 },
-  { id: 'pet', label: '펫 쿠션', x: 140, y: 78, w: 30, h: 16 },
-  { id: 'calendar', label: '달력 · 기록', x: 86, y: 14, w: 22, h: 22 },
+  { id: 'desk', label: '책상 · 오늘 할 일', x: 18, y: 50, w: 44, h: 36, pct: [8, 46, 26, 36] },
+  { id: 'bench', label: '작업대', x: 70, y: 56, w: 34, h: 30, pct: [36, 50, 20, 32] },
+  { id: 'chest', label: '가방 상자', x: 110, y: 70, w: 22, h: 18, pct: [57, 64, 12, 20] },
+  { id: 'shelf', label: '트로피 장식장', x: 138, y: 18, w: 36, h: 44, pct: [72, 12, 20, 46] },
+  { id: 'books', label: '도감 책장', x: 4, y: 12, w: 26, h: 36, pct: [2, 10, 14, 38] },
+  { id: 'pet', label: '펫 쿠션', x: 140, y: 78, w: 30, h: 16, pct: [72, 72, 20, 20] },
+  { id: 'calendar', label: '달력 · 기록', x: 86, y: 14, w: 22, h: 22, pct: [44, 10, 12, 22] },
 ];
 export const room = (trophies) => memo('room' + Math.min(trophies, 6), () => {
   const c = new Pix(ROOM_W, ROOM_H), H = ROOM_H;
@@ -480,6 +481,30 @@ function wing(c, rgb) {
 function egg(c, rgb) { c.ellipse(8, 7.5, 5.5, 7, C(0xf4f1e8)); c.fill(5, 6, 2, 2, C(rgb)); c.fill(9, 9, 3, 2, C(rgb)); c.fill(8, 4, 2, 1, C(rgb)); c.fill(6, 12, 1, 1, C(0xffffff)); }
 function badge(c, rgb) { c.ellipse(8, 9, 6, 6, C(rgb)); c.ellipse(8, 9, 4, 4, shade(C(rgb), 1.3)); c.fill(4, 1, 3, 4, C(0xd04a6a)); c.fill(9, 1, 3, 4, C(0x3d8bff)); c.fill(7, 8, 2, 3, C(0xffffff)); }
 function cup(c) { const g = C(0xffd23d), d = C(0xd0a020); c.fill(4, 8, 8, 6, g); c.fill(2, 10, 2, 3, g); c.fill(12, 10, 2, 3, g); c.fill(7, 4, 2, 4, d); c.fill(4, 2, 8, 2, d); c.fill(5, 10, 2, 3, C(0xfff2b0)); }
+
+/**
+ * The lab interior picture as a data URL: assets/rooms/lab.png when present (listed under "rooms" in images.json),
+ * else a simple code-drawn room with the same furniture spots.
+ */
+export const labRoom = () => (images['room/lab'] ? images['room/lab'].src : memo('labroom', () => labRoomCode()).img.toDataURL());
+/** The house interior picture as a data URL when assets/rooms/home.png is present, else null (code room is used). */
+export const homeRoom = () => (images['room/home'] ? images['room/home'].src : null);
+
+function labRoomCode() {
+  const W = 192, H = 108, c = new Pix(W, H), px = (x, y, w, h, col) => { const hh = Math.max(1, Math.round(h * H / 100)); c.fill(Math.round(x * W / 100), H - Math.round(y * H / 100) - hh, Math.max(1, Math.round(w * W / 100)), hh, col); };   // x/y/w/h in % from the top-left
+  px(0, 0, 100, 60, C(0x1e4a55)); px(0, 60, 100, 40, C(0xcfdad8)); px(0, 58, 100, 3, C(0x9fb4b2));
+  for (let x = 0; x < 100; x += 12) px(x, 61, 0.6, 39, C(0xb8c6c4));
+  px(34, 8, 32, 32, C(0x0d2a33)); px(35.5, 10.5, 29, 27, C(0x35e0ff)); px(37, 14, 18, 2, C(0xe8fbff)); px(37, 19, 24, 2, C(0xbff4ff)); px(37, 24, 14, 2, C(0xbff4ff));
+  px(4, 14, 18, 32, C(0x8a6a42)); px(5, 16, 16, 28, C(0xd8b87a)); px(7, 19, 6, 8, C(0xfff4d0)); px(14, 22, 5, 7, C(0xffd0d0)); px(8, 31, 9, 6, C(0xd0f0ff));
+  px(76, 10, 20, 36, C(0x0d2a33)); px(77.5, 12, 17, 32, C(0x183c48)); [0, 1, 2, 3].forEach((i) => { px(79, 15 + i * 7, 13 - i * 2, 3, C([0xffd24a, 0xd8d8e8, 0xd89a5a, 0x6fb6ff][i])); });
+  px(38, 66, 24, 14, C(0xeaf2f2)); px(38, 64, 24, 3, C(0xffffff)); px(40, 80, 2, 6, C(0x9fb4b2)); px(58, 80, 2, 6, C(0x9fb4b2)); px(44, 58, 10, 7, C(0x2b3a40)); px(45, 59, 8, 5, C(0x35e0ff));
+  px(6, 72, 14, 16, C(0xe0413a)); px(12, 72, 2, 16, C(0xffd24a)); px(6, 77, 14, 2, C(0xffd24a)); px(9, 68, 8, 4, C(0xffd24a));
+  px(80, 60, 12, 26, C(0x6a7a88)); px(81.5, 62, 9, 8, C(0x35e0ff)); px(82, 74, 8, 2, C(0x2b3a40));
+  px(25, 50, 8, 24, C(0x9fb4b2)); px(26, 52, 6, 9, C(0xffffff)); px(27, 54, 4, 1, C(0x6a7a88)); px(27, 56, 4, 1, C(0x6a7a88));
+  px(68, 30, 6, 30, C(0x2b3a40)); [0, 1, 2, 3, 4].forEach((i) => px(69, 33 + i * 5, 4, 1, C(i % 2 ? 0x7cffb2 : 0x35e0ff)));
+  px(96, 40, 3, 20, C(0x3f8f4f)); px(1, 40, 3, 20, C(0x3f8f4f));
+  return c.sprite(0, 0);
+}
 
 /** Item icon by id: materials, gear, cave treasures, pets, perks ('perk_0'..), 'trophy', 'emblem', 'medal', 'chest', 'anvil', 'unknown'. */
 const iconCode = (id) => memo('icon:' + id, () => {

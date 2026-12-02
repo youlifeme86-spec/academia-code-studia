@@ -38,7 +38,19 @@ const PERK_INFO = [
   { kind: '공격', desc: '공격력이 1 올라가요.' }, { kind: '이동', desc: '이동 속도가 15% 빨라져요.' }, { kind: '생존', desc: '최대 하트가 1 늘고 1 회복해요.' },
   { kind: '공격', desc: '몸 주위를 도는 집중 구슬이 생겨 닿는 몬스터를 공격해요. 최대 3개.' }, { kind: '공격', desc: '공격이 닿는 거리가 25% 늘어요.' }, { kind: '생존', desc: '하트를 2개 회복해요.' },
 ];
-const LAB_TABS = ['차이안', '공지', '업데이트', '출석 선물', '랭킹 · 업적', '친구 메시지', '오늘 숙제'];
+const LAB_TABS = ['박사님', '공지', '업데이트', '출석 선물', '랭킹 · 업적', '친구 메시지', '오늘 숙제'];
+/** Doctor of the lab (the master NPC). Changing the name here changes it everywhere in the game. */
+export const DOCTOR = { name: '차이안', title: '박사' };
+/**
+ * Tappable spots in the lab picture (x, y, w, h in % of the picture) → LAB_TABS index.
+ * They match the boxes the lab interior was drawn to (assets/rooms/lab.png).
+ */
+const LAB_SPOTS = [
+  { tab: 0, label: '박사님', x: 38, y: 52, w: 24, h: 34 }, { tab: 1, label: '공지 모니터', x: 34, y: 8, w: 32, h: 32 },
+  { tab: 2, label: '업데이트 게시판', x: 4, y: 14, w: 18, h: 32 }, { tab: 4, label: '랭킹 · 업적', x: 76, y: 10, w: 20, h: 36 },
+  { tab: 3, label: '출석 선물', x: 6, y: 64, w: 14, h: 26 }, { tab: 5, label: '친구 메시지', x: 78, y: 58, w: 16, h: 30 },
+  { tab: 6, label: '오늘 숙제', x: 24, y: 48, w: 10, h: 28 },
+];
 
 function freshSave() {
   return {
@@ -408,10 +420,18 @@ export class AcademiaApp {
 
   /** The lab card with 차이안 and her tabs. */
   labPanelHtml() {
-    const D = this.data, L = D.ledger;
-    const nav = `<nav class="chips">${LAB_TABS.map((t, i) => `<button class="chip ${this.labTab === i ? 'on' : ''}" data-act="ltab" data-v="${i}">${t}${i === 3 && canOpenGift(D.attendance, this.todayStr()) ? ' <span class="dot">●</span>' : ''}</button>`).join('')}</nav>`;
+    const D = this.data, L = D.ledger, gift = canOpenGift(D.attendance, this.todayStr());
+    const nav = `<nav class="chips"><button class="chip ${this.labTab < 0 ? 'on' : ''}" data-act="ltab" data-v="-1">연구소 안</button>${LAB_TABS.map((t, i) => `<button class="chip ${this.labTab === i ? 'on' : ''}" data-act="ltab" data-v="${i}">${t}${i === 3 && gift ? ' <span class="dot">●</span>' : ''}</button>`).join('')}</nav>`;
     let body = '';
     switch (this.labTab) {
+      case -1: {   // the lab room: tap things in the picture, like the house
+        const pic = Art.labRoom();
+        const doc = sheets.chaian ? `<img class="doc" src="${frameUrl(sheets.chaian, 'idle', 0)}" alt="${esc(this.doctorTitle())}">` : '';
+        const spots = LAB_SPOTS.map((s) => `<button class="spot" data-act="ltab" data-v="${s.tab}" style="left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.h}%"><span>${s.label}${s.tab === 3 && gift ? ' ●' : ''}</span></button>`).join('');
+        body = `<div class="room lab-room"><img src="${pic}" alt="연구소 안">${doc}${spots}</div>
+          <p class="dim small">물건을 누르면 열려요. ${esc(this.doctorTitle())}님을 누르면 오늘의 피드백을 들을 수 있어요.</p>`;
+        break;
+      }
       case 0: {
         const fb = studyFeedback({ goal: L.goalMinutes, studied: L.studiedToday, bySubject: L.todayBySubject, resets: D.resetsToday });
         body = `<div class="npcline"><img class="face" src="${sheets.chaian ? frameUrl(sheets.chaian, 'idle', 0) : Art.npc(0).img.toDataURL()}" alt=""><p class="talk">“${esc(this.masterLine())}”</p></div>
@@ -464,6 +484,7 @@ export class AcademiaApp {
     const D = this.data;
     return {
       ltab: (el) => { this.labTab = +el.dataset.v; redraw(); },
+      // (-1 = the room picture)
       gift: () => {
         const g = openGift(D.attendance, this.todayStr(), this.yesterdayStr());
         if (!g) return;
@@ -519,8 +540,10 @@ export class AcademiaApp {
   /** Room picture with the furniture as buttons. */
   #roomTab() {
     const D = this.data, L = D.ledger;
-    const url = Art.room(D.trophies.length).img.toDataURL();
-    const spots = Art.ROOM_SPOTS.map((s) => `<button class="spot" data-act="spot" data-v="${s.id}" style="left:${100 * s.x / Art.ROOM_W}%;top:${100 * s.y / Art.ROOM_H}%;width:${100 * s.w / Art.ROOM_W}%;height:${100 * s.h / Art.ROOM_H}%"><span>${s.label}</span></button>`).join('');
+    // the drawn interior (assets/rooms/home.png) with its spots in %, or the code-drawn room
+    const drawn = Art.homeRoom(), url = drawn ?? Art.room(D.trophies.length).img.toDataURL();
+    const pct = (s) => (drawn ? s.pct : [100 * s.x / Art.ROOM_W, 100 * s.y / Art.ROOM_H, 100 * s.w / Art.ROOM_W, 100 * s.h / Art.ROOM_H]);
+    const spots = Art.ROOM_SPOTS.map((s) => { const [x, y, w, h] = pct(s); return `<button class="spot" data-act="spot" data-v="${s.id}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"><span>${s.label}</span></button>`; }).join('');
     const done = D.questState.filter((q) => q === 2).length + D.selfQuests.filter((s) => s.state === 2).length;
     const all = D.questState.length + D.selfQuests.length;
     return `<div class="room"><img src="${url}" alt="아지트 방">${spots}</div>
@@ -719,6 +742,9 @@ export class AcademiaApp {
     const D = this.data, w = D.worn ?? {};
     return sumBonus([w.wing, w.charm].map((i) => D.treasures[i]).filter(Boolean));
   }
+
+  /** '차이안 박사' — the lab doctor's name with title (see DOCTOR). */
+  doctorTitle() { return `${DOCTOR.name} ${DOCTOR.title}`; }
 
   /** Plays the opening story (after the first character pick, or again from 기록). */
   openStory(after) {

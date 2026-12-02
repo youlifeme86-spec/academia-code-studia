@@ -273,7 +273,7 @@ export class World {
     const s = v.spot, d = this.data;
     switch (s.id) {
       case 'house': this.app.enterHouse(); return true;
-      case 'lab': this.#open('lab'); return true;
+      case 'lab': this.app.labTab = -1; this.#open('lab'); return true;
       case 'cave': this.#open('cave'); return true;
       case 'gate_north': this.#open('road'); return true;
       case 'gate_east': this.#open('start'); return true;
@@ -660,7 +660,7 @@ export class World {
           { back: () => this.#close(), ...this.app.roadPanelActions(() => this.#renderPopup(), () => { this.popup = null; ui.closeModal(); }) }, { wide: true });
         break;
       case 'lab':
-        ui.modal(`<h2>스터디코드 연구소 <small>마스터 차이안</small></h2>${this.app.labPanelHtml()}<div class="row end"><button data-act="back">나가기</button></div>`,
+        ui.modal(`<h2>스터디코드 연구소 <small>${esc(this.app.doctorTitle())}</small></h2>${this.app.labPanelHtml()}<div class="row end"><button data-act="back">나가기</button></div>`,
           { back: () => this.#close(), ...this.app.labPanelActions(() => this.#renderPopup()) }, { wide: true });
         break;
       case 'cave':
