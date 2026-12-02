@@ -1,5 +1,6 @@
 # Publishes the web game to GitHub Pages every time something is merged into main.
-#   https://<owner>.github.io/academia-code-studia/play/
+#   https://<owner>.github.io/academia-code-studia/play/   (game)
+#   https://<owner>.github.io/academia-code-studia/admin/  (teacher screen)
 # Tests run first; a failing test stops the deploy.
 name: Deploy game to GitHub Pages
 
@@ -34,6 +35,7 @@ jobs:
         run: |
           mkdir -p _site
           cp -r src/play _site/play
+          cp -r src/admin _site/admin
           cat > _site/index.html <<'HTML'
           <!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=play/"><title>아카데미아</title><a href="play/">아카데미아 열기</a>
           HTML
