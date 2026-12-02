@@ -828,7 +828,8 @@ export class World {
     const dx = p.x - Math.sign(this.faceX || 1) * 0.9, dy = p.y + 1.3 + Math.sin(this.animT * 3) * 0.15;
     this.drone ??= { x: dx, y: dy };
     this.drone.x += (dx - this.drone.x) * Math.min(1, dt * 6); this.drone.y += (dy - this.drone.y) * Math.min(1, dt * 6);
-    if (sheets.word_pet) this.#sheetSprite(sheets.word_pet, this.moving ? 'walk' : 'idle', this.drone.x, this.drone.y - 0.55, this.drone.x > p.x, 1, this.animT);
+    const partner = sheets.drone ?? sheets.word_pet;   // the partner drone; hatched pets come later
+    if (partner) this.#sheetSprite(partner, 'idle', this.drone.x, this.drone.y - 0.55, this.drone.x > p.x, 1, this.animT);
     else this.#sprite(Art.drone(), this.drone.x, this.drone.y);
 
     this.#drawLabels(dt);

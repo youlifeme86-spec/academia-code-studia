@@ -1,5 +1,6 @@
 // Pixel art drawn in code (no image files). 16 pixels = 1 map cell.
 // Later these can be swapped for PNG sprite sheets exported from Unity/SPUM (see sprites.js).
+import { images } from './sprites.js';
 import { T } from '../core/maps.js';
 
 /** Pixels per map cell. */
@@ -226,7 +227,7 @@ export const crack = () => memo('crack', () => {
 });
 
 /** The student's house (5x4 cells plus roof, pivot bottom-left). */
-export const house = () => memo('house', () => {
+const houseCode = () => memo('house', () => {
   const c = new Pix(80, 84);
   c.fill(2, 0, 76, 46, C(0xf2e2c0)); c.fill(2, 0, 76, 3, C(0xc9b08a));
   for (let x = 2; x < 78; x += 6) c.fill(x, 3, 1, 43, C(0xe0cca4));
@@ -242,7 +243,7 @@ export const house = () => memo('house', () => {
 });
 
 /** 스터디코드 연구소 (pivot bottom-left). */
-export const lab = () => memo('lab', () => {
+const labCode = () => memo('lab', () => {
   const c = new Pix(96, 92);
   c.fill(2, 0, 92, 50, C(0xb8c0cc)); for (let y = 0; y < 50; y += 6) c.fill(2, y, 92, 1, C(0x9aa2b0));
   c.fill(40, 0, 16, 30, C(0x2e5e6e)); c.fill(42, 2, 12, 26, C(0x3e8a9a)); c.fill(47, 2, 2, 26, C(0x2e5e6e));
@@ -271,7 +272,7 @@ export const npc = (kind) => memo('npc' + kind, () => {
 });
 
 /** Campfire (two frames). */
-export const campfire = (frame) => memo('fire' + frame, () => {
+const campfireCode = (frame) => memo('fire' + frame, () => {
   const c = new Pix(16, 20), f = frame % 2;
   c.ellipse(8, 4, 7, 3.5, C(0x6a6a70)); c.ellipse(8, 4.5, 5, 2.4, C(0x3a2a22)); c.fill(4, 4, 8, 2, C(0x8a5a30));
   c.ellipse(8, 9 + f, 4, 5 + f, C(0xff8a2a)); c.ellipse(8 - f, 9, 2.5, 3.5, C(0xffd24a)); c.ellipse(8, 8, 1.2, 2, C(0xffffff));
@@ -375,7 +376,7 @@ export const shadowBlob = () => memo('shadow', () => {
 });
 
 /** Cave entrance of 시험의 동굴, 3 cells wide (pivot bottom-centre). open = glowing crystals. */
-export const cave = (open) => memo('cave' + open, () => {
+const caveCode = (open) => memo('cave' + open, () => {
   const c = new Pix(48, 36), rock = C(0x7a7480), dark = C(0x2a2230);
   c.ellipse(24, 10, 24, 22, shade(rock, 0.8)); c.ellipse(24, 12, 22, 20, rock);
   for (let i = 0; i < 9; i++) c.ellipse(4 + ((hash(i, 3, 7) * 40) | 0), 8 + ((hash(i, 4, 7) * 22) | 0), 2.5, 1.6, shade(rock, 1.25));
@@ -480,7 +481,7 @@ function badge(c, rgb) { c.ellipse(8, 9, 6, 6, C(rgb)); c.ellipse(8, 9, 4, 4, sh
 function cup(c) { const g = C(0xffd23d), d = C(0xd0a020); c.fill(4, 8, 8, 6, g); c.fill(2, 10, 2, 3, g); c.fill(12, 10, 2, 3, g); c.fill(7, 4, 2, 4, d); c.fill(4, 2, 8, 2, d); c.fill(5, 10, 2, 3, C(0xfff2b0)); }
 
 /** Item icon by id: materials, gear, cave treasures, pets, perks ('perk_0'..), 'trophy', 'emblem', 'medal', 'chest', 'anvil', 'unknown'. */
-export const icon = (id) => memo('icon:' + id, () => {
+const iconCode = (id) => memo('icon:' + id, () => {
   const c = new Pix(16, 16);
   if (id.startsWith('crystal_')) gem(c, SUBJ_RGB[id.slice(8)] ?? 0x35e0ff);
   else switch (id) {
@@ -530,3 +531,34 @@ export const icon = (id) => memo('icon:' + id, () => {
   if (id !== 'unknown') c.outline(INK);
   return c.sprite(0.5, 0);
 });
+
+
+// ---------- drawn PNG art (sprite-gen) replaces the code art when loaded ----------
+
+/**
+ * A loaded PNG in place of a code-drawn sprite: keeps the code sprite's width (so map footprints
+ * and anchors stay the same) and scales the height by the PNG's aspect. frame/frames cut a horizontal strip.
+ */
+function swap(key, orig, frame = 0, frames = 1) {
+  const im = images[key]; if (!im) return orig;
+  const fw = Math.floor(im.naturalWidth / frames), fh = im.naturalHeight;
+  const c = document.createElement('canvas'); c.width = fw; c.height = fh;
+  c.getContext('2d').drawImage(im, (frame % frames) * fw, 0, fw, fh, 0, 0, fw, fh);
+  const w = orig.w, h = Math.round(orig.w * fh / fw);
+  return { img: c, w, h, ax: orig.ax * w / orig.w, ay: orig.ay * h / orig.h };
+}
+// the drawn crystals were coloured before the subject colours were matched, so pick the PNG whose colour fits SUBJ_RGB
+const CRYSTAL_PNG = { crystal_korean: 'crystal_math', crystal_english: 'crystal_science', crystal_math: 'crystal_english', crystal_science: 'crystal_history', crystal_social: 'crystal_social', crystal_history: 'crystal_korean' };
+const ICON_KEY = (id) => { if (CRYSTAL_PNG[id]) return CRYSTAL_PNG[id]; const [type, tier] = id.split(':'); return tier ? (type === 'badge' ? 'badge_semi' : `${type}_${tier === 'semi' ? 'rare' : tier}`) : id; };
+
+/** The student's house (나의 아지트). */
+export const house = () => memo('house*', () => swap('building/house', houseCode()));
+/** 스터디코드 연구소. */
+export const lab = () => memo('lab*', () => swap('building/lab', labCode()));
+/** 시험의 동굴, open or closed. */
+export const cave = (open) => memo('cave*' + open, () => swap(open ? 'building/cave_open' : 'building/cave_closed', caveCode(open)));
+/** Town campfire (4-frame strip when the PNG is loaded, else 2 code frames). */
+export const campfire = (frame) => images['building/campfire_strip']
+  ? memo('fire*' + (frame % 4), () => swap('building/campfire_strip', campfireCode(0), frame, 4)) : campfireCode(frame);
+/** Item icon by id: materials, gear, cave treasures ('wing:epic'), pets, perks ('perk_0'..), 'trophy', 'emblem', 'medal', 'chest', 'anvil', 'unknown'. */
+export const icon = (id) => memo('icon*' + id, () => swap('icon/' + ICON_KEY(id), iconCode(id)));

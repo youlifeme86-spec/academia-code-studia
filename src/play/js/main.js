@@ -1,6 +1,6 @@
 // Boots the game once the page and the Korean font are ready.
 import { AcademiaApp } from './game/app.js';
-import { loadSheets } from './game/sprites.js';
+import { loadSheets, loadImages } from './game/sprites.js';
 
 const $ = (id) => document.getElementById(id);
 const start = () => {
@@ -10,4 +10,4 @@ const start = () => {
   $('loading').remove();
 };
 const fonts = document.fonts?.load('16px NanumSquareRound') ?? Promise.resolve();
-Promise.race([Promise.all([fonts, loadSheets()]), new Promise((r) => setTimeout(r, 3000))]).then(start);
+Promise.race([Promise.all([fonts, loadSheets(), loadImages()]), new Promise((r) => setTimeout(r, 3000))]).then(start);
