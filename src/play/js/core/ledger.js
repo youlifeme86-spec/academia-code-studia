@@ -46,8 +46,8 @@ export function addStudy(L, subject, minutes, completed, b = BALANCE) {
   return store(L, added, b);
 }
 
-/** A finished quest. Returns gauge added. */
-export const addQuest = (L, b = BALANCE) => store(L, b.questGauge, b);
+/** A finished quest (amount defaults to b.questGauge). Returns gauge added. */
+export const addQuest = (L, b = BALANCE, amount = b.questGauge) => store(L, amount, b);
 /** A written one-line summary. Returns gauge added. */
 export const addSummary = (L, b = BALANCE) => store(L, b.summaryGauge, b);
 

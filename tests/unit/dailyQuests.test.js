@@ -29,7 +29,8 @@ describe('daily quests', () => {
   it('auto-confirms lectures, needs the master for the rest, max three a day', () => {
     expect(Q.SELF_KINDS.length).toBe(4);
     expect(Q.selfNeedsAccept(0)).toBe(false);
-    expect([1, 2, 3].every(Q.selfNeedsAccept)).toBe(true);
+    expect([1, 3].every(Q.selfNeedsAccept)).toBe(true);   // 요약정리, 암기
+    expect(Q.selfNeedsAccept(2)).toBe(false);             // 심화문제: student ticks it
     expect(Q.canAddSelf(2)).toBe(true);
     expect(Q.canAddSelf(3)).toBe(false);
     expect(Q.selfTitle(Subject.Math, 2)).toBe('수학 · 심화문제 풀기');

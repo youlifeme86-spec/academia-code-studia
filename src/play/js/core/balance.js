@@ -7,7 +7,9 @@ export const BALANCE = Object.freeze({
   // gauge earning
   gaugePerStudyMinute: 1,
   interruptedUnitMinutes: 25,
-  questGauge: 10,
+  questGauge: 10,               // a quest checked by the campfire timer (the minutes already gave gauge)
+  // a 과제 완료 quest gives gauge by what it is (no timer minutes): 강의 듣기, 요약정리(선생님 인증), 심화문제, 암기(선생님 인증, 보너스)
+  doneGauge: Object.freeze([20, 40, 30, 50]),
   summaryGauge: 5,
   goalBonusGauge: 20,
   gaugeCap: 300,

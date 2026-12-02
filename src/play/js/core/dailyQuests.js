@@ -6,9 +6,9 @@ export const MAX_SELF_PER_DAY = 3;
 
 /** The master's quests. minutes > 0 = done by the timer; needsAccept = 인증하기 → master accepts. */
 export const MASTER_QUESTS = [
-  { title: '수학 과제 30분', subject: Subject.Math, minutes: 30, needsAccept: false },
-  { title: '영단어 20개 암기', subject: Subject.English, minutes: 0, needsAccept: true },
-  { title: '영어 과제 30분', subject: Subject.English, minutes: 30, needsAccept: false },
+  { title: '수학 과제 30분', subject: Subject.Math, minutes: 30, needsAccept: false, kind: 2 },
+  { title: '영단어 20개 암기', subject: Subject.English, minutes: 0, needsAccept: true, kind: 3 },
+  { title: '영어 과제 30분', subject: Subject.English, minutes: 30, needsAccept: false, kind: 2 },
 ];
 
 /** Kinds of self quest. */
@@ -16,8 +16,17 @@ export const SELF_KINDS = ['강의 듣기', '요약정리하기', '심화문제 
 
 /** True when the quest finishes by timer minutes. */
 export const byTimer = (q) => q.minutes > 0;
-/** A lecture is auto-confirmed; summary notes, hard problems and memorising need the master. */
-export const selfNeedsAccept = (kind) => kind !== 0;
+/** 요약정리 and 암기 need the teacher's check; 강의 듣기 and 심화문제 are done when the student ticks them. */
+export const selfNeedsAccept = (kind) => kind === 1 || kind === 3;
+
+/**
+ * Gauge a finished quest gives. Timer quests: b.questGauge (their minutes already gave gauge).
+ * 과제 완료 quests: b.doneGauge by kind (강의 20, 요약정리 40, 심화문제 30, 암기 50).
+ */
+export function questGauge(q, b) {
+  const timer = q.how ? q.how === 'timer' : q.minutes > 0;
+  return timer ? b.questGauge : (b.doneGauge[q.kind] ?? b.questGauge);
+}
 /** "수학 · 심화문제 풀기". */
 export const selfTitle = (s, kind) => subjectName(s) + ' · ' + SELF_KINDS[kind];
 /** True when today's minutes in the quest's subject reach its target. */

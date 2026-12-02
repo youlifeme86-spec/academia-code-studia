@@ -10,7 +10,7 @@ import { sheets, frameUrl, loadVariant, images } from './sprites.js';
 import { BODIES, HAIR_COLORS, PARTNERS, newLook, fixLook, bodyOf, partnerOf, heroSheetOf } from '../core/looks.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { perkName } from '../core/perks.js';
-import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, completeByTimer, canAddSelf, SELF_HOW, SELF_MINUTES, newSelfQuest, selfProgress, completeSelfByTimer } from '../core/dailyQuests.js';
+import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, completeByTimer, canAddSelf, SELF_HOW, SELF_MINUTES, newSelfQuest, selfProgress, completeSelfByTimer, questGauge, selfNeedsAccept } from '../core/dailyQuests.js';
 import { WEEKLY_BOSS, bossForRegion } from '../core/bosses.js';
 import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss, sumBonus } from '../core/gradeCave.js';
 import { newAttendance, canOpenGift, openGift, achievements, titlesOf, studyFeedback } from '../core/lab.js';
@@ -310,7 +310,7 @@ export class AcademiaApp {
     const done = D.questState.filter((q) => q === 2).length;
     if (!Ledger.hasGoal(L)) return `왔구나! 오늘 목표부터 정하자. ${HOME_NAME} 책상에서 30분~180분 중에 골라. 목표가 곧 오늘 게이지 크기야.`;
     if (L.goalBonusGiven) return `오늘 목표 달성! 잘했어. 오늘은 보스에게 주는 피해가 ${b.goalBuffMultiplier}배야. 위쪽 길의 주간 보스에 도전해 봐.`;
-    if (done < D.questState.length) return `오늘 숙제 ${done}/${D.questState.length}개 했네. 남은 숙제를 마치면 게이지가 +${b.questGauge}씩 생겨.`;
+    if (done < D.questState.length) return `오늘 숙제 ${done}/${D.questState.length}개 했네. 남은 숙제를 마치면 게이지가 더 생겨.`;
     return `오늘 ${L.studiedToday}분 공부했어. 목표까지 ${Math.max(0, L.goalMinutes - L.studiedToday)}분 남았어. 모닥불 앞에서 한 번 더 앉아 보자. 게이지가 ${L.gauge} 있으면 숲길 탐험도 다녀와.`;
   }
 
@@ -582,14 +582,15 @@ export class AcademiaApp {
         <button class="chk ${st === 2 ? 'on' : st === 1 ? 'wait' : ''}" ${canTick && st === 0 ? `data-act="${act}" data-v="${v}"` : 'disabled'} aria-label="완료 표시">${st === 2 ? '✓' : st === 1 ? '…' : ''}</button>
         <div class="tx"><b>${esc(title)}</b><small>${how}</small></div>
         ${del ? `<button class="del" data-act="sdel" data-v="${v}" aria-label="삭제">삭제</button>` : ''}</div>`;
+    const doneHow = (q) => (q.needsAccept ? `다 하면 체크 → 선생님이 확인하면 게이지 +${questGauge(q, b)}` : `다 하면 체크 → 바로 게이지 +${questGauge(q, b)}`);
     const quests = MASTER_QUESTS.map((q, i) => {
       const st = D.questState[i], timer = byTimer(q);
-      const how = st === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, L.todayBySubject[q.subject])}/${q.minutes}분 · 모닥불에서 하면 자동 체크` : q.needsAccept ? '다 하면 체크 → 선생님이 확인하면 완료' : '다 하면 체크';
+      const how = st === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, L.todayBySubject[q.subject])}/${q.minutes}분 · 모닥불에서 하면 자동 체크 · 보너스 +${questGauge(q, b)}` : doneHow(q);
       return row({ st, title: q.title, how, act: 'qproof', v: i, canTick: !timer });
     }).join('');
     const selfs = D.selfQuests.map((q, i) => {
       const timer = q.how === 'timer';
-      const how = q.state === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, selfProgress(q, L.todayBySubject))}/${q.minutes}분 · 모닥불에서 하면 자동 체크` : q.needsAccept ? '다 하면 체크 → 선생님이 확인하면 완료' : '다 하면 체크';
+      const how = q.state === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, selfProgress(q, L.todayBySubject))}/${q.minutes}분 · 모닥불에서 하면 자동 체크 · 보너스 +${questGauge(q, b)}` : doneHow(q);
       return row({ st: q.state, title: q.title, how, act: 'sproof', v: i, canTick: !timer, del: q.state === 0 });
     }).join('');
     const editing = !Ledger.hasGoal(L) || this.goalEdit;
@@ -606,12 +607,12 @@ export class AcademiaApp {
          <p class="lbl">무엇을</p><div class="chips">${SELF_KINDS.map((k, i) => `<button class="chip ${this.selfKind === i ? 'on' : ''}" data-act="skind" data-v="${i}">${k}</button>`).join('')}</div>
          <p class="lbl">확인 방법</p><div class="chips">${Object.entries(SELF_HOW).map(([k, l]) => `<button class="chip ${this.selfHow === k ? 'on' : ''}" data-act="show" data-v="${k}">${l}</button>`).join('')}
            ${this.selfHow === 'timer' ? ' · ' + SELF_MINUTES.map((m) => `<button class="chip ${this.selfMin === m ? 'on' : ''}" data-act="smin" data-v="${m}">${m}분</button>`).join('') : ''}</div>
-         <p class="dim small">${this.selfHow === 'timer' ? '모닥불 타이머로 이 과목을 공부한 시간이 채워지면 자동으로 체크돼요.' : this.selfKind === 0 ? '다 하면 체크하면 끝이에요.' : '다 하면 체크해요. 선생님이 확인하면 게이지가 들어와요.'}</p>
+         <p class="dim small">${this.selfHow === 'timer' ? `모닥불 타이머로 이 과목을 공부한 시간이 채워지면 자동으로 체크돼요. 공부한 시간만큼 게이지 + 보너스 ${b.questGauge}.` : selfNeedsAccept(this.selfKind) ? `다 하면 체크해요. 선생님이 확인하면 게이지 +${b.doneGauge[this.selfKind]}.` : `다 하면 체크하면 바로 게이지 +${b.doneGauge[this.selfKind]}.`}</p>
          <div class="chips"><button class="primary" data-act="sadd">셀프 퀘스트 만들기</button><button class="chip" data-act="sclose">닫기</button></div></div>`
       : '<button class="chip add" data-act="sopen">＋ 셀프 퀘스트 새로 만들기</button>';
     return `
       <div class="todo-card"><h3>오늘의 목표</h3>${goal}<p class="info small">공부 타이머는 마을 가운데 모닥불 앞에서 시작해요.</p></div>
-      <div class="todo-card"><h3>오늘의 숙제 <small class="info">선생님이 준 숙제 · 완료하면 게이지 +${b.questGauge}</small></h3>${quests}</div>
+      <div class="todo-card"><h3>오늘의 숙제 <small class="info">선생님이 준 숙제 · 끝내면 게이지</small></h3>${quests}</div>
       <div class="todo-card"><h3>셀프 퀘스트 <small class="info">내가 정하는 공부 · ${D.selfQuests.length}/${MAX_SELF_PER_DAY}</small></h3>
         ${selfs || '<p class="dim small">아직 없어요.</p>'}${form}</div>`;
   }
@@ -986,7 +987,7 @@ export class AcademiaApp {
     const D = this.data, L = D.ledger, b = this.balance, t = D.timer, r = () => this.renderHouse();
     const proof = (q, label) => {
       if (q.needsAccept) { this.#log(`${label} 인증 요청: ${q.title}`); this.toast('마스터에게 인증을 요청했어요'); return 1; }
-      const g = Ledger.addQuest(L, b); this.#log(`${label} 확정: ${q.title}`); this.toast(`${label} 완료! 게이지 +${g}`); return 2;
+      const g = Ledger.addQuest(L, b, questGauge(q, b)); this.#log(`${label} 확정: ${q.title}`); this.toast(`${label} 완료! 게이지 +${g}`); return 2;
     };
     return {
       leave: () => {
@@ -1106,8 +1107,8 @@ export class AcademiaApp {
       gauge: () => { D.ledger.gauge = Math.min(b.gaugeCap, D.ledger.gauge + 100); redraw(); },
       accept: () => {
         let g = 0;
-        D.questState.forEach((s, i) => { if (s === 1) { D.questState[i] = 2; g += Ledger.addQuest(D.ledger, b); } });
-        D.selfQuests.forEach((s) => { if (s.state === 1) { s.state = 2; g += Ledger.addQuest(D.ledger, b); } });
+        D.questState.forEach((s, i) => { if (s === 1) { D.questState[i] = 2; g += Ledger.addQuest(D.ledger, b, questGauge(MASTER_QUESTS[i], b)); } });
+        D.selfQuests.forEach((s) => { if (s.state === 1) { s.state = 2; g += Ledger.addQuest(D.ledger, b, questGauge(s, b)); } });
         this.toast(`마스터가 수락했어요! 게이지 +${g}`); redraw();
       },
       mats: () => { [['copper', 20], ['gel', 10], ['clay', 10], ['iron', 10], ['boss_essence', 4]].forEach(([id, n]) => addMat(D.loadout, id, n)); this.toast('재료 세트를 받았어요'); redraw(); },

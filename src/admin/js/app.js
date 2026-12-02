@@ -13,11 +13,18 @@ const WD = '일월화수목금토';
 const LEVEL = { danger: '위험', caution: '주의', good: '좋음' };
 /** Homework check modes (admin plan v2 + 12/2 request): timer minutes, 과제 완료 by the student, or 과제 완료 + teacher check. */
 const HOW_PILL = {
-  timer: (h) => `<span class="pill blue">타이머 ${h.amount}분</span>`,
-  done: () => '<span class="pill">과제 완료</span>',
-  accept: () => '<span class="pill gray">과제 완료 + 선생님 확인</span>',
+  timer: (h) => `<span class="pill blue">타이머 ${h.amount}분 · +10</span>`,
+  done: (h) => `<span class="pill">${DONE_KINDS[h.kind ?? 2]?.[0] ?? '과제 완료'} · +${DONE_KINDS[h.kind ?? 2]?.[1] ?? 30}</span>`,
+  accept: (h) => `<span class="pill gray">${DONE_KINDS[h.kind ?? 3]?.[0] ?? '과제 완료'} · 선생님 확인 · +${DONE_KINDS[h.kind ?? 3]?.[1] ?? 50}</span>`,
 };
+/**
+ * 과제 완료 kinds and the gauge each gives in the game (game balance.js doneGauge, user 12/2 23:40).
+ * 요약정리 and 암기 need the teacher's check; the others are done when the student ticks them.
+ */
+const DONE_KINDS = [['강의 듣기', 20, false], ['요약정리', 40, true], ['심화문제', 30, false], ['암기', 50, true]];
 
+/** Form value 'timer' | 'k0'..'k3' → {how, kind}. */
+const howOf = (v) => (v === 'timer' ? { how: 'timer' } : { how: DONE_KINDS[+v.slice(1)]?.[2] ? 'accept' : 'done', kind: +v.slice(1) });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (sel) => document.querySelector(sel);
 
@@ -148,9 +155,9 @@ class AdminApp {
       <form class="card" data-form="homework"><h2>새 숙제</h2>
         <div class="row"><label>누구에게<select name="to"><option value="all">모두</option>${this.data.students.map((s) => `<option value="${s.id}">${esc(s.cname)}</option>`).join('')}</select></label>
           <label>과목<select name="subject">${SUBJECTS.map((n, i) => `<option value="${i}">${n}</option>`).join('')}</select></label>
-          <label>확인 방식<select name="how"><option value="timer">타이머 (분)</option><option value="done">과제 완료 (학생이 체크)</option><option value="accept">과제 완료 + 선생님 확인</option></select></label>
+          <label>확인 방식<select name="how"><option value="timer">타이머 (분) · 공부한 분 + 보너스 10</option>${DONE_KINDS.map(([n, g, t], i) => `<option value="k${i}">과제 완료 · ${n} · 게이지 +${g}${t ? ' (선생님 확인)' : ''}</option>`).join('')}</select></label>
           <label>타이머 분<input name="amount" type="number" min="5" max="300" value="30" style="width:90px"></label></div>
-        <p class="tiny muted">타이머: 학생이 모닥불 타이머로 그 과목을 정한 분만큼 하면 자동 완료. 과제 완료: 학생이 [완료]를 누르면 끝. 선생님 확인: 학생이 [인증하기]를 누르면 [인증 요청] 탭에 와요.</p>
+        <p class="tiny muted">타이머: 모닥불 타이머로 그 과목을 정한 분만큼 하면 자동 완료. 과제 완료: 학생이 체크하면 바로 게이지가 들어가요. 요약정리 · 암기는 학생이 체크하면 [인증 요청] 탭에 오고, 선생님이 수락해야 게이지가 들어가요. 게이지 120 = 탐험 20분 정도예요.</p>
         <div class="row" style="margin-top:8px"><label style="flex:1">숙제 이름 (게임에 보이는 글)<input name="label" placeholder="예: 수학 익힘책 4쪽" maxlength="30" required></label></div>
         <div class="days-pick" style="margin-top:8px">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" name="d${d}" ${d >= 1 && d <= 5 ? 'checked' : ''}>${WD[d]}</label>`).join('')}</div>
         <div class="row end"><button class="primary">숙제 내기</button></div></form>`;
@@ -161,7 +168,7 @@ class AdminApp {
     const rows = this.data.pending.map((p) => { const t = new Date(p.at); return `<tr><td><b>${esc(this.cname(p.id))}</b></td><td>${esc(p.quest)} <span class="pill gray">${p.kind}</span></td>
       <td class="small muted">${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}</td>
       <td class="row"><button class="primary" data-act="accept" data-v="${p.no}">수락</button><button data-act="reject" data-v="${p.no}">반려</button></td></tr>`; }).join('');
-    return `<div class="card"><h2>인증 요청 <small>암기 · 요약정리 · 심화문제는 선생님이 수락해야 게이지가 들어가요</small></h2>
+    return `<div class="card"><h2>인증 요청 <small>요약정리(+40) · 암기(+50)는 선생님이 수락해야 게이지가 들어가요</small></h2>
       ${rows ? `<div class="scroll"><table><tr><th>학생</th><th>퀘스트</th><th>누른 시각</th><th></th></tr>${rows}</table></div>` : '<p class="empty">기다리는 요청이 없어요.</p>'}
       <p class="tiny muted">반려하면 학생 게임에 "다시 해 볼까?" 알림이 가고, 퀘스트는 다시 할 수 있는 상태로 돌아가요.</p></div>`;
   }
@@ -291,7 +298,7 @@ class AdminApp {
       case 'homework': {
         const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => fd.get('d' + d));
         if (!days.length) { this.toast('요일을 하나 이상 골라 주세요'); return; }
-        D.homework.push({ no: this.nextNo(D.homework), to: g('to'), days, subject: +g('subject'), how: g('how'), amount: g('how') === 'timer' ? +g('amount') : 0, label: g('label') });
+        D.homework.push({ no: this.nextNo(D.homework), to: g('to'), days, subject: +g('subject'), ...howOf(g('how')), amount: g('how') === 'timer' ? +g('amount') : 0, label: g('label') });
         this.#save(); this.render(); this.toast('숙제를 냈어요'); break;
       }
       case 'score': {

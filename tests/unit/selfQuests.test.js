@@ -24,3 +24,15 @@ describe('self quests: timer or 과제 완료', () => {
     expect(completeSelfByTimer([{ title: 'x', state: 0 }], [99])).toEqual([]);
   });
 });
+
+describe('quest gauge by how it is checked', () => {
+  it('gives 과제 완료 quests gauge by kind and timer quests the small bonus', async () => {
+    const { questGauge, selfNeedsAccept, newSelfQuest, MASTER_QUESTS } = await import('../../src/play/js/core/dailyQuests.js');
+    const { BALANCE: b } = await import('../../src/play/js/core/balance.js');
+    expect([0, 1, 2, 3].map((k) => questGauge(newSelfQuest(2, k, 'done', 0, []), b))).toEqual([20, 40, 30, 50]);
+    expect(questGauge(newSelfQuest(2, 3, 'timer', 30, [0, 0, 0, 0, 0, 0]), b)).toBe(b.questGauge);
+    expect([0, 1, 2, 3].map(selfNeedsAccept)).toEqual([false, true, false, true]);
+    expect(questGauge(MASTER_QUESTS[1], b)).toBe(50);
+    expect(questGauge(MASTER_QUESTS[0], b)).toBe(b.questGauge);
+  });
+});
