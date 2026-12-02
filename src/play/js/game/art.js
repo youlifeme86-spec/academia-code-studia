@@ -399,7 +399,7 @@ export const ROOM_SPOTS = [
   { id: 'desk', label: '책상 · 오늘 할 일', x: 18, y: 50, w: 44, h: 36, pct: [8, 46, 26, 36] },
   { id: 'bench', label: '작업대', x: 70, y: 56, w: 34, h: 30, pct: [36, 50, 20, 32] },
   { id: 'chest', label: '가방 상자', x: 110, y: 70, w: 22, h: 18, pct: [57, 64, 12, 20] },
-  { id: 'shelf', label: '트로피 장식장', x: 138, y: 18, w: 36, h: 44, pct: [72, 12, 20, 46] },
+  { id: 'shelf', label: '트로피 장식장', x: 138, y: 18, w: 36, h: 44, pct: [72, 12, 20, 48] },
   { id: 'books', label: '도감 책장', x: 4, y: 12, w: 26, h: 36, pct: [2, 10, 14, 38] },
   { id: 'pet', label: '펫 쿠션', x: 140, y: 78, w: 30, h: 16, pct: [72, 72, 20, 20] },
   { id: 'calendar', label: '달력 · 기록', x: 86, y: 14, w: 22, h: 22, pct: [44, 10, 12, 22] },
@@ -488,7 +488,11 @@ function cup(c) { const g = C(0xffd23d), d = C(0xd0a020); c.fill(4, 8, 8, 6, g);
  */
 export const labRoom = () => (images['room/lab'] ? images['room/lab'].src : memo('labroom', () => labRoomCode()).img.toDataURL());
 /** The house interior picture as a data URL when assets/rooms/home.png is present, else null (code room is used). */
-export const homeRoom = () => (images['room/home'] ? images['room/home'].src : null);
+export const homeRoom = () => (images['room/home_empty'] ?? images['room/home'])?.src ?? null;
+/** True when the house picture has an empty trophy cabinet (assets/rooms/home_empty.png), so earned items are drawn on its shelves. */
+export const homeHasShelves = () => !!images['room/home_empty'];
+/** Cabinet slots in % of the drawn house: [centre x, shelf surface y]; 3 shelves x 4 (two per glass pane), filled top-left first. */
+export const SHELF_SLOTS = [32.8, 46.1, 59.4].flatMap((y) => [77.2, 81.2, 85.8, 89.9].map((x) => [x, y]));
 
 function labRoomCode() {
   const W = 192, H = 108, c = new Pix(W, H), px = (x, y, w, h, col) => { const hh = Math.max(1, Math.round(h * H / 100)); c.fill(Math.round(x * W / 100), H - Math.round(y * H / 100) - hh, Math.max(1, Math.round(w * W / 100)), hh, col); };   // x/y/w/h in % from the top-left

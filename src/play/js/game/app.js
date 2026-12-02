@@ -546,7 +546,13 @@ export class AcademiaApp {
     const spots = Art.ROOM_SPOTS.map((s) => { const [x, y, w, h] = pct(s); return `<button class="spot" data-act="spot" data-v="${s.id}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"><span>${s.label}</span></button>`; }).join('');
     const done = D.questState.filter((q) => q === 2).length + D.selfQuests.filter((s) => s.state === 2).length;
     const all = D.questState.length + D.selfQuests.length;
-    return `<div class="room"><img src="${url}" alt="아지트 방">${spots}</div>
+    // earned trophies, cave treasures and titles stand on the empty cabinet's shelves
+    let shelf = '';
+    if (drawn && Art.homeHasShelves()) {
+      const items = [...D.trophies.map(() => 'trophy'), ...D.treasures.map((t) => this.#treasureInfo(t).icon), ...this.#achs().filter((a) => a.done).map(() => 'emblem')];
+      shelf = items.slice(0, Art.SHELF_SLOTS.length).map((ic, i) => { const [x, y] = Art.SHELF_SLOTS[i]; return `<img class="shelf-item" src="${this.#iconUrl(ic)}" alt="" style="left:${x}%;top:${y}%">`; }).join('');
+    }
+    return `<div class="room"><img src="${url}" alt="아지트 방">${shelf}${spots}</div>
       <p class="dim small">가구를 누르면 열려요. 공부 타이머는 마을 가운데 <b>모닥불</b>에서 해요.</p>
       <p>오늘 ${L.studiedToday}분 / 목표 ${L.goalMinutes > 0 ? L.goalMinutes + '분' : '<span class="warn">아직 없음</span>'} · 숙제 ${done}/${all} · 트로피 ${D.trophies.length}개</p>`;
   }

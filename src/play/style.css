@@ -271,3 +271,4 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 .lab-room .spot { position: absolute; background: transparent; border: 2px dashed rgba(255, 224, 122, 0.35); border-radius: 0.4rem; padding: 0; min-height: 0; }
 .lab-room .spot span { position: absolute; left: 50%; bottom: 0.2rem; transform: translateX(-50%); white-space: nowrap; font-size: 0.7rem; background: rgba(10, 16, 40, 0.85); padding: 0.1rem 0.4rem; border-radius: 0.4rem; color: #fff2bf; pointer-events: none; }
 .lab-room .spot:hover, .lab-room .spot:focus-visible { border-color: #ffe07a; background: rgba(255, 224, 122, 0.12); }
+#house .room img.shelf-item { position: absolute; width: 3.4%; height: auto; transform: translate(-50%, -100%); image-rendering: pixelated; pointer-events: none; filter: drop-shadow(0 1px 0 rgba(0,0,0,0.5)); }
