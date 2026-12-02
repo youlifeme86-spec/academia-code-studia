@@ -935,12 +935,13 @@ export class AcademiaApp {
           ${this.#petFace(e)}${mood ? this.#emoteImg(mood.emote) : e.prog?.ready ? this.#emoteImg('exclaim') : !e.slot ? this.#emoteImg('question') : this.#emoteImg('think')}
           <b>${esc(e.state ? e.pet.name : e.t.name)}</b><small>${e.state ? `Lv.${e.state.level} ${stageOf(e.state.level).name}` : e.slot ? `부화 ${e.prog.pct}%` : '가방에 있어요'}</small>
           ${!e.state && e.slot ? bar(e.prog.pct) : ''}</button>`; }).join('');
-      body = `<div class="pet-grid"><div class="pet-cell ${D.activePet ? '' : 'walking'}">${psh ? `<img class="pet-face" src="${frameUrl(psh, 'idle', 0)}" alt="">` : ''}<b>${esc(partner.name)}</b><small>파트너</small></div>${cells}</div>
+      // the partner (drone / fairy) is one of the companions too: tap it to take it out instead of a pet
+      body = `<div class="pet-grid"><button class="pet-cell ${D.activePet ? '' : 'walking'}" data-act="npartner" aria-label="${esc(partner.name)} 데리고 나가기">${psh ? `<img class="pet-face" src="${frameUrl(psh, 'idle', 0)}" alt="">` : ''}<b>${esc(partner.name)}</b><small>${D.activePet ? '눌러서 데리고 나가기' : '파트너'}</small></button>${cells}</div>
         ${sel && !sel.state ? `<div class="pet-act">${!sel.slot ? `<button class="primary" data-act="nput" data-v="${esc(sel.t.id)}">${esc(sel.t.name)} 둥지에 넣기</button>`
           : `<button class="primary" data-act="nhatch" data-v="${esc(sel.t.id)}" ${sel.prog.ready ? '' : 'disabled'}>부화시키기 (공부 ${sel.prog.done}/${sel.prog.need}분)</button>`}</div>` : ''}
         ${sel?.state ? `<div class="pet-act">${D.activePet === sel.t.id ? `<button class="chip" data-act="nrest">${esc(sel.pet.name)} 둥지에서 쉬게 하기</button>` : `<button class="primary" data-act="nout" data-v="${esc(sel.t.id)}">${esc(sel.pet.name)} 데리고 나가기</button>`}
           <button class="chip" data-act="ntab" data-v="1">돌보러 가기</button></div>` : ''}
-        <p class="dim small">알은 공부한 시간으로 따뜻해져요. 데리고 나간 펫 한 마리가 탐험을 따라다니며 능력을 써요. 시험의 동굴 영어 던전에서 새 알을 얻을 수 있어요.</p>`;
+        <p class="dim small">알은 공부한 시간으로 따뜻해져요. 파트너와 펫 중 딱 한 마리만 따라다녀요. 데리고 나간 펫은 탐험에서 능력을 써요. 시험의 동굴 영어 던전에서 새 알을 얻을 수 있어요.</p>`;
     } else if (!sel?.state) {
       body = '<p class="dim">아직 깨어난 펫이 없어요. 보관함에서 알을 둥지에 넣고 공부하면 깨어나요.</p>';
     } else if (tab === 1) {
@@ -973,6 +974,7 @@ export class AcademiaApp {
         this.openNest();
       },
       nout: (el) => { D.activePet = el.dataset.v; this.save(); this.toast('펫을 데리고 나왔어요'); this.openNest(); },
+      npartner: () => { if (D.activePet) { D.activePet = ''; this.save(); this.toast(`${partnerOf(D.look).name}가 다시 함께 다녀요`); } this.openNest(); },
       nrest: () => { D.activePet = ''; this.save(); this.toast('펫이 둥지에서 쉬어요. 파트너가 다시 함께해요'); this.openNest(); },
       ncare: (el) => {
         const p = sel.state, kind = el.dataset.v;
