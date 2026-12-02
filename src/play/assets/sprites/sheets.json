@@ -2,9 +2,14 @@
   "player",
   { "name": "hero_base", "dir": "gen/hero_base", "frameWorld": 1.75 },
   { "name": "chaian", "dir": "gen/chaian", "frameWorld": 1.75 },
-  { "name": "villager_baker", "dir": "gen/villager_baker", "frameWorld": 1.75 },
+  { "name": "villager_baker", "dir": "gen/villager_baker_v2", "frameWorld": 1.75 },
   { "name": "noise_slime", "dir": "gen/noise_slime_v2", "frameWorld": 1.6 },
-  { "name": "sleepy_bat", "dir": "gen/sleepy_bat", "frameWorld": 1.3 },
-  { "name": "phone_king", "dir": "gen/phone_king", "frameWorld": 4.6 },
+  { "name": "sleepy_bat", "dir": "gen/sleepy_bat_v2", "frameWorld": 1.5 },
+  { "name": "procrastination_mushroom", "dir": "gen/procrastination_mushroom", "frameWorld": 1.6 },
+  { "name": "alert_bee", "dir": "gen/alert_bee", "frameWorld": 1.4 },
+  { "name": "exam_golem", "dir": "gen/exam_golem", "frameWorld": 2.1 },
+  { "name": "phone_king", "dir": "gen/phone_king_v2", "frameWorld": 4.4 },
+  { "name": "gate_warden", "dir": "gen/gate_warden", "frameWorld": 4.6 },
+  { "name": "chronos_wall", "dir": "gen/chronos_wall", "frameWorld": 4.8 },
   { "name": "word_pet", "dir": "gen/word_pet", "frameWorld": 1.25 }
 ]

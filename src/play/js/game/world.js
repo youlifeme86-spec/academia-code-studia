@@ -22,6 +22,9 @@ import { esc } from './ui.js';
 
 /** Unity sheets are drawn this many times their Unity size (a SPUM unit is ~0.7 of a map cell). A sheet's JSON may set its own "scale". */
 const SHEET_SCALE = 1.9;
+/** sheets.json names drawn for each monster kind / boss kind (missing sheets fall back to code art). */
+const MONSTER_SHEET = { [MonsterKind.Slime]: 'noise_slime', [MonsterKind.Bat]: 'sleepy_bat', [MonsterKind.Mushroom]: 'procrastination_mushroom', [MonsterKind.Bee]: 'alert_bee', [MonsterKind.Golem]: 'exam_golem' };
+const BOSS_SHEET = { 0: 'phone_king', 1: 'gate_warden', 2: 'chronos_wall' };
 
 /** CSS filter turning a sheet drawn at baseHue (degrees) into the hue of rgb (0xRRGGBB). */
 function hueShift(rgb, baseHue) {
@@ -771,12 +774,12 @@ export class World {
         default: spr = Art.slime(s.rgb, s.alt);
       }
       // sprite-gen sheets (assets/sprites/gen) replace the code art when loaded; slimes keep their subject colour by a hue shift
-      const gen = s.kind === MonsterKind.Bat ? sheets.sleepy_bat : s.kind === MonsterKind.Slime ? sheets.noise_slime : null;
+      const gen = sheets[MONSTER_SHEET[s.kind]];
       add(s.b.y, () => {
         this.#sprite(Art.shadowBlob(), s.b.x, s.b.y - foot);
         if (gen) {
           const hurt = s.hurtT > 0 && Math.floor(this.animT * 20) % 2 === 0;
-          this.#sheetSprite(gen, 'walk', s.b.x, s.b.y - foot - 0.12 + s.lift * 0.5, this.player.x < s.b.x, hurt ? 0.45 : 1, this.animT + (s.phase ??= Math.random()),
+          this.#sheetSprite(gen, s.kind === MonsterKind.Bee && s.state === 1 ? 'attack' : 'walk', s.b.x, s.b.y - foot - 0.12 + s.lift * 0.5, this.player.x < s.b.x, hurt ? 0.45 : 1, this.animT + (s.phase ??= Math.random()),
             s.kind === MonsterKind.Slime ? hueShift(s.rgb, 170) : '');
         } else this.#sprite(spr, s.b.x, s.b.y - foot + s.lift, false, 1, s.hurtT > 0 ? HURT : null);
       });
@@ -790,9 +793,9 @@ export class World {
         const sh = Art.shadowBlob(), k = this.ts / 16, [sx, sy] = this.#toScreen(bb.x, bb.y - 1);
         ctx.drawImage(sh.img, sx - sh.w * 1.6 * k, sy - sh.h * 1.6 * k, sh.w * 3.2 * k, sh.h * 3.2 * k); ctx.restore();
         const warn = this.bossState === 2 && Math.floor(this.animT * 12) % 2 === 0;
-        if (this.boss.kind === 0 && sheets.phone_king) {
+        if (sheets[BOSS_SHEET[this.boss.kind]]) {
           const atk = this.bossState === 2 || this.bossState === 3;
-          this.#sheetSprite(sheets.phone_king, atk ? 'attack' : 'idle', bb.x, bb.y - 1.25 + this.hop, p.x < bb.x,
+          this.#sheetSprite(sheets[BOSS_SHEET[this.boss.kind]], atk ? 'attack' : 'idle', bb.x, bb.y - 1.25 + this.hop, p.x < bb.x,
             this.bossFlash > 0 && Math.floor(this.animT * 20) % 2 === 0 ? 0.5 : 1, atk ? (this.bossAtkT ??= this.animT, this.animT - this.bossAtkT) : (this.bossAtkT = null, this.animT),
             warn ? 'brightness(1.6)' : '');
         } else this.#sprite(Art.boss(this.boss.kind, open), bb.x, bb.y - 1 + this.hop, flip, 1,
