@@ -1,5 +1,6 @@
 // Pixel art drawn in code (no image files). 16 pixels = 1 map cell.
 // Later these can be swapped for PNG sprite sheets exported from Unity/SPUM (see sprites.js).
+import { isTypedWeapon } from '../core/weapons.js';
 import { images } from './sprites.js';
 import { T } from '../core/maps.js';
 
@@ -549,7 +550,7 @@ function swap(key, orig, frame = 0, frames = 1) {
 }
 // the drawn crystals were coloured before the subject colours were matched, so pick the PNG whose colour fits SUBJ_RGB
 const CRYSTAL_PNG = { crystal_korean: 'crystal_math', crystal_english: 'crystal_science', crystal_math: 'crystal_english', crystal_science: 'crystal_history', crystal_social: 'crystal_social', crystal_history: 'crystal_korean' };
-const ICON_KEY = (id) => { if (CRYSTAL_PNG[id]) return CRYSTAL_PNG[id]; const [type, tier] = id.split(':'); return tier ? (type === 'badge' ? 'badge_semi' : `${type}_${tier === 'semi' ? 'rare' : tier}`) : id; };
+const ICON_KEY = (id) => { if (CRYSTAL_PNG[id]) return CRYSTAL_PNG[id]; if (isTypedWeapon(id)) return 'weapons/' + id; const [type, tier] = id.split(':'); return tier ? (type === 'badge' ? 'badge_semi' : `${type}_${tier === 'semi' ? 'rare' : tier}`) : id; };
 
 /** The student's house (나의 아지트). */
 export const house = () => memo('house*', () => swap('building/house', houseCode()));

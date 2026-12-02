@@ -3,8 +3,9 @@
 import { BALANCE, clampGoal } from '../core/balance.js';
 import { SUBJECT_COUNT, subjectName, zeroSubjects } from '../core/subjects.js';
 import * as Ledger from '../core/ledger.js';
-import { newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName, countOf, addMat, canCraft, craft, gearScore, canUnlockNext, formatMinutes, engravingOf, equip } from '../core/gear.js';
+import { Slot, newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName, countOf, addMat, canCraft, craft, gearScore, canUnlockNext, formatMinutes, engravingOf, equip } from '../core/gear.js';
 import { playerStats, wornSlotOf } from '../core/stats.js';
+import { WEAPON_TYPES, NEW_TYPES, weaponTypeOf, weaponType } from '../core/weapons.js';
 import { sheets, frameUrl, loadVariant } from './sprites.js';
 import { BODIES, HAIR_COLORS, PARTNERS, newLook, fixLook, bodyOf, partnerOf, heroSheetOf } from '../core/looks.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
@@ -681,8 +682,12 @@ export class AcademiaApp {
     return `${nav}<div class="parch-panel"><h3>${tabs[sub]} 도감 ${count ? `<small>${count}</small>` : ''}</h3>${body}</div>`;
   }
   #workbenchTab() {
-    const lo = this.data.loadout;
+    const lo = this.data.loadout, bt = this.benchType ?? 'base';
+    const inTab = (r) => (r.output.slot === Slot.Weapon && weaponTypeOf(r.output.id) !== 'sword' ? weaponTypeOf(r.output.id) : 'base') === bt;
+    const chips = `<div class="chips">${['base', ...NEW_TYPES].map((t) => `<button class="chip ${bt === t ? 'on' : ''}" data-act="btype" data-v="${t}">${t === 'base' ? '기본 장비 · 검' : WEAPON_TYPES[t].name}</button>`).join('')}</div>
+      ${bt === 'base' ? '' : `<p class="small info">${esc(WEAPON_TYPES[bt].name)}: ${esc(WEAPON_TYPES[bt].feel)}. 희귀 · 영웅 · 전설 등급은 3지역부터 열려요.</p>`}`;
     const recipes = RECIPES.map((r, i) => {
+      if (!inTab(r)) return '';
       const parts = r.inputs.map(([id, n]) => { const have = countOf(lo, id); return `<span class="mat ${have >= n ? '' : 'bad'}"><img src="${this.#iconUrl(id)}" alt="">${materialName(id)} ${have}/${n}</span>`; }).join('');
       const owned = lo.owned.some((g) => g.id === r.output.id);
       return `<div class="recipe"><button class="slot tier-b-${['', 'rare', 'epic', 'legend'][r.output.tier] ?? ''} ${owned ? 'on' : ''}" data-act="info" data-v="rc:${i}"><img src="${this.#iconUrl(r.output.id)}" alt=""></button>
@@ -693,7 +698,7 @@ export class AcademiaApp {
     RECIPES.forEach((r, i) => { this.info['rc:' + i] = this.#gearInfo(r.output, [['재료', r.inputs.map(([id, n]) => `${materialName(id)} ${n}`).join(', '), 'v']]); });
     return `<h3>${this.#hicon('copper_blade')}장착 중인 메인 장비 <small class="info">칸을 누르면 바꿀 수 있어요 · 공격템 + 방어템 + 펫템 평균이 지역 해금 기준</small></h3>
       ${this.#equipWindow()}
-      <h3>${this.#hicon('anvil')}제작</h3><div class="parch-panel recipes">${recipes}</div>`;
+      <h3>${this.#hicon('anvil')}제작</h3>${chips}<div class="parch-panel recipes">${recipes}</div>`;
   }
 
   /** Bonus from worn cave treasures (used by the world and the equipment window). */
@@ -809,6 +814,7 @@ export class AcademiaApp {
         <div><h4>전투 정보</h4><table>
           ${row('공격력', st.base.attack + plus('attack'))}${row('하트', st.base.hearts + plus('hearts'))}
           ${row('이동 속도', st.base.speed + plus('speed'))}${row('탐험 시간', mmss(st.base.seconds) + plus('seconds', (v) => v + '초'))}
+          ${row('무기 종류', esc(weaponType(lo.equipped[Slot.Weapon]).name))}${row('공격 간격', st.base.cooldown + '초')}${row('사거리', '×' + st.base.reach)}
           ${row('곡괭이', st.base.pick + '등급')}${row('막기 확률', st.base.block + '%')}
         </table></div>
       </div>
@@ -898,6 +904,7 @@ export class AcademiaApp {
         else { D.selfQuests.push({ title, state: 0, needsAccept: selfNeedsAccept(this.selfKind) }); this.#log('셀프 퀘스트 추가: ' + title); this.toast('셀프 퀘스트 추가: ' + title); this.save(); }
         r();
       },
+      btype: (el) => { this.benchType = el.dataset.v; r(); },
       craft: (el) => {
         const rec = RECIPES[+el.dataset.v];
         const g = craft(D.loadout, rec, L.totalBySubject.slice(), this.todayStr());

@@ -12,6 +12,7 @@ import { newPerks, addXp, offerPerks, applyPerk, perkName, xpToNext, Perk } from
 import { QuestBook, makeFieldQuest } from '../core/fieldQuests.js';
 import { findItem, materialName, gearScore, Slot } from '../core/gear.js';
 import { playerStats } from '../core/stats.js';
+import { weaponType, weaponTypeOf } from '../core/weapons.js';
 import { canFightRegionBoss, regionName } from '../core/progress.js';
 import { dominantSubjectToday } from '../core/ledger.js';
 import { bossForRegion } from '../core/bosses.js';
@@ -70,7 +71,6 @@ export class World {
   get inRun() { return this.mode !== 'town'; }
   /** True while walking in town. */
   get inTown() { return this.mode === 'town'; }
-  #tier(slot) { return findItem(this.data.loadout.equipped[slot])?.tier ?? 0; }
   /** Gear + worn cave treasures (see core/stats.js). */
   get stats() { return playerStats(this.data.loadout, this.app.equipBonus(), this.b).total; }
   get damage() { return this.stats.attack + this.perks.attackBonus; }
@@ -218,8 +218,8 @@ export class World {
 
     const act = this.attackHeld || this.attackTap || k.has('f') || k.has('j') || k.has(' ');
     this.attackTap = false;
-    if (act && this.attackCd <= 0) { this.attackCd = 0.28; if (!this.#tryInteract() && this.inRun) this.#attack(); }
-    if (this.pointer && this.attackCd <= 0 && this.inRun) { this.#actAtPointer(); this.attackCd = 0.28; }
+    if (act && this.attackCd <= 0) { this.attackCd = this.stats.cooldown; if (!this.#tryInteract() && this.inRun) this.#attack(); }
+    if (this.pointer && this.attackCd <= 0 && this.inRun) { this.#actAtPointer(); this.attackCd = this.stats.cooldown; }
     if (this.popup) return;
 
     if (this.mode === 'town') { this.#townProximity(); return; }
@@ -388,7 +388,7 @@ export class World {
     this.invuln = 1;
     const p = this.player, d = Math.max(0.01, p.dist(fx, fy));
     this.kx = ((p.x - fx) / d) * 9; this.ky = ((p.y - fy) / d) * 9;
-    if (this.#tier(Slot.Armor) >= 1 && this.rng.next() < 0.25) { this.#float(p.x, p.y + 1.6, '막았다!', '#00ffff'); return false; }
+    if (this.rng.next() * 100 < this.stats.block) { this.#float(p.x, p.y + 1.6, '막았다!', '#00ffff'); return false; }
     this.hearts--; this.#float(p.x, p.y + 1.6, '-1', '#ff6666');
     this.app.buzz?.(40);
     if (this.hearts > 0) return false;
@@ -398,7 +398,7 @@ export class World {
 
   /** Attack: nearest enemy in reach, else the nearest rock or chest, else a swing. */
   #attack() {
-    const p = this.player, reach = this.b.attackReach * 0.8 * this.perks.reachMul;
+    const p = this.player, reach = this.b.attackReach * 0.8 * this.perks.reachMul * this.stats.reach;
     let best = null, bd = 999;
     for (const s of this.monsters) { if (s.hp <= 0) continue; const d = p.dist(s.b.x, s.b.y); if (d < bd) { bd = d; best = s; } }
     const bossD = this.mode === 'boss' && this.bossHp > 0 ? p.dist(this.bossBody.x, this.bossBody.y) - this.bossBody.half : 999;
@@ -419,15 +419,18 @@ export class World {
 
   #swing(tx, ty) {
     this.slashAng = Math.atan2(ty - this.player.y, tx - this.player.x);
-    this.slashT = 0.12;
+    this.slashT = 0.12; this.slashTo = [tx, ty];
     if (Math.abs(tx - this.player.x) > 0.1) this.faceX = Math.sign(tx - this.player.x);
   }
 
-  #hit(s, dmg) {
+  #hit(s, dmg, splash = true) {
     const p = this.player;
     s.hp -= dmg; s.hurtT = 0.2; s.aggro = true;
     const d = Math.max(0.01, p.dist(s.b.x, s.b.y));
     s.kx = ((s.b.x - p.x) / d) * 10; s.ky = ((s.b.y - p.y) / d) * 10;
+    // staff: the light orb bursts and also hits monsters around the target for half damage
+    const sr = splash ? weaponType(this.data.loadout.equipped[Slot.Weapon]).splash : 0;
+    if (sr > 0) for (const o of this.monsters) if (o !== s && o.hp > 0 && Math.hypot(o.b.x - s.b.x, o.b.y - s.b.y) <= sr) this.#hit(o, Math.max(1, Math.floor(dmg / 2)), false);
     if (s.hp > 0 || this.mode === 'boss') return;
     const r = this.rng, x = s.b.x, y = s.b.y;
     switch (s.kind) {
@@ -458,7 +461,7 @@ export class World {
       this.#questDone(this.questBook.onChest());
       return;
     }
-    const need = hitsNeeded(t, this.#tier(Slot.Tool));
+    const need = hitsNeeded(t, this.stats.pick);   // pickaxe level (+1 with a hammer)
     const key = x * 1000 + y, h = (this.hits.get(key) ?? 0) + 1;
     if (h >= need) {
       this.hits.delete(key); this.crackCell = null;
@@ -486,7 +489,7 @@ export class World {
   /** Click or tap on a monster, the boss, a rock or a chest. */
   #actAtPointer() {
     const [wx, wy] = this.#toWorld(this.pointer.x, this.pointer.y), p = this.player;
-    const reach = this.b.attackReach * this.perks.reachMul;
+    const reach = this.b.attackReach * this.perks.reachMul * this.stats.reach;
     for (const s of this.monsters) {
       if (s.hp > 0 && Math.abs(s.b.x - wx) < 0.7 && Math.abs(s.b.y + 0.3 - wy) < 0.8) {
         if (p.dist(s.b.x, s.b.y) <= reach) { this.#swing(s.b.x, s.b.y); this.#hit(s, this.damage); } else this.#float(wx, wy, '너무 멀어요', '#aaaaaa');
@@ -841,17 +844,34 @@ export class World {
    * so a newly crafted weapon shows at once. swingT 0..1 during an attack, -1 when idle.
    */
   #heldWeapon(x, y, swingT, alpha) {
-    const id = this.data.loadout.equipped[Slot.Weapon], ic = Art.icon(id), ctx = this.ctx;
-    const left = this.faceX < 0, size = 0.95 * this.ts, [hx, hy] = this.#toScreen(x + (left ? -0.28 : 0.28), y + 0.55);
-    // icons are drawn blade up-right (45°); idle holds it raised, a swing sweeps it forward and down
-    const ang = swingT < 0 ? -0.35 + Math.sin(this.animT * 3) * 0.05 : -1.2 + Math.min(1, swingT * 1.6) * 2.2;
+    const id = this.data.loadout.equipped[Slot.Weapon], ic = Art.icon(id), ctx = this.ctx, type = weaponTypeOf(id);
+    // [size, hand offset, resting angle] per type
+    const HOLD = { gauntlet: [0.62, 0.3, 0], daggers: [0.8, 0.28, -0.35], bow: [1.0, 0.24, -0.75], staff: [1.05, 0.26, -0.55], spear: [1.15, 0.24, -0.45], hammer: [1.0, 0.28, -0.35], sword: [0.95, 0.28, -0.35] }[type];
+    const [k, off, rest] = HOLD, punch = type === 'gauntlet' && swingT >= 0 ? Math.sin(Math.min(1, swingT) * Math.PI) * 0.35 : 0;
+    const left = this.faceX < 0, size = k * this.ts, [hx, hy] = this.#toScreen(x + (left ? -1 : 1) * (off + punch), y + (type === 'gauntlet' ? 0.42 : 0.55));
+    // icons are drawn blade up-right (45°); idle holds it raised, a swing sweeps it forward and down.
+    // Bows and staffs stay up (they shoot), spears thrust a little, gauntlets punch forward.
+    const sweep = type === 'bow' || type === 'staff' ? 0.25 : type === 'spear' ? 0.6 : type === 'gauntlet' ? 0 : 2.2;
+    const ang = swingT < 0 ? rest + Math.sin(this.animT * 3) * 0.05 : (sweep > 1 ? -1.2 : rest) + Math.min(1, swingT * 1.6) * sweep;
     ctx.save(); ctx.globalAlpha = alpha; ctx.translate(hx, hy); if (left) ctx.scale(-1, 1); ctx.rotate(ang);
-    ctx.drawImage(ic.img, -size * 0.18, -size * 0.82, size, size);
+    if (type === 'gauntlet') ctx.drawImage(ic.img, -size * 0.5, -size * 0.5, size, size);
+    else ctx.drawImage(ic.img, -size * 0.18, -size * 0.82, size, size);
     ctx.restore();
   }
 
   #drawSlash() {
     const ctx = this.ctx, [sx, sy] = this.#toScreen(this.player.x, this.player.y), r = this.ts * 0.75;
+    const wt = weaponType(this.data.loadout.equipped[Slot.Weapon]);
+    if (wt.ranged && this.slashTo) {
+      // bow: a white arrow streak; staff: a glowing orb flying to the target
+      const [tx, ty] = this.#toScreen(this.slashTo[0], this.slashTo[1] + 0.4), k = 1 - Math.max(0, this.slashT) / 0.12;
+      const hx = sx + (tx - sx) * k, hy = sy - this.ts * 0.5 + (ty - sy + this.ts * 0.5) * k;
+      ctx.save();
+      if (wt.splash) { ctx.fillStyle = 'rgba(255,230,120,0.95)'; ctx.shadowColor = '#ffd24a'; ctx.shadowBlur = this.ts * 0.5; ctx.beginPath(); ctx.arc(hx, hy, this.ts * 0.18, 0, Math.PI * 2); ctx.fill(); }
+      else { ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = Math.max(2, this.ts * 0.08); ctx.lineCap = 'round'; const a = Math.atan2(ty - sy, tx - sx);
+        ctx.beginPath(); ctx.moveTo(hx - Math.cos(a) * this.ts * 0.7, hy - Math.sin(a) * this.ts * 0.7); ctx.lineTo(hx, hy); ctx.stroke(); }
+      ctx.restore(); return;
+    }
     ctx.save();
     ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = Math.max(2, this.ts * 0.12); ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(sx, sy, r, -this.slashAng - 0.9, -this.slashAng + 0.9); ctx.stroke();

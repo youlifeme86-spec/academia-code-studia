@@ -1,6 +1,7 @@
 // Materials, gear, crafting and the gear score that opens regions.
 import { BALANCE } from './balance.js';
 import { SUBJECT_COUNT, subjectName, zeroSubjects } from './subjects.js';
+import { NEW_TYPES, WEAPON_TYPES, WEAPON_TIERS, WEAPON_COSTS, weaponId } from './weapons.js';
 
 /** Equipment slots. */
 export const Slot = { Weapon: 0, Armor: 1, Pet: 2, Tool: 3 };
@@ -33,6 +34,11 @@ export const RECIPES = [
   { output: item('iron_blade', '철 블레이드', Slot.Weapon, 2, '2지역 장비. 보스 정수가 필요하다'), inputs: [['iron', 8], ['boss_essence', 2]] },
   { output: item('iron_armor', '철 전술 재킷', Slot.Armor, 2, '2지역 장비. 보스 정수가 필요하다'), inputs: [['iron', 10], ['boss_essence', 2]] },
   { output: item('iron_collar', '철 펫 목걸이', Slot.Pet, 2, '2지역 장비. 보스 정수가 필요하다'), inputs: [['iron', 6], ['boss_essence', 2]] },
+  // weapon types (core/weapons.js): 나무 · 구리 · 철 for each type; 희귀 and up come with later regions
+  ...NEW_TYPES.flatMap((type) => WEAPON_TIERS.filter((t) => t.craftable).map((t) => ({
+    output: item(weaponId(type, t.key), `${t.name} ${WEAPON_TYPES[type].name}`, Slot.Weapon, t.tier, WEAPON_TYPES[type].feel),
+    inputs: WEAPON_COSTS[t.key],
+  }))),
 ];
 
 /** Item definition by id, or null. */
