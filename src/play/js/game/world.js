@@ -16,6 +16,8 @@ import { weaponType, weaponTypeOf } from '../core/weapons.js';
 import { canFightRegionBoss, regionName } from '../core/progress.js';
 import { dominantSubjectToday } from '../core/ledger.js';
 import { bossForRegion } from '../core/bosses.js';
+import { tipFor, TIP_NPCS } from '../core/town.js';
+import { BODIES } from '../core/looks.js';
 import * as Art from './art.js';
 import { sheets, frameRect } from './sprites.js';
 
@@ -138,6 +140,7 @@ export class World {
     this.maxHearts = this.stats.hearts; this.hearts = this.maxHearts; this.speedNow = this.stats.speed;
     this.invuln = 0; this.timeLeft = seconds; this.attackCd = 0;
     this.runLoot.clear(); this.lootOrder = []; this.floaters = []; this.keys.clear();
+    this.checkpoint = null; this.revived = false; this.banked = null; this.#makeParty();
     this.finalLoot = null; this.bossWon = false; this.buffShown = false; this.popup = null;
   }
 
@@ -237,6 +240,7 @@ export class World {
         this.#finish('숲길 끝까지 탐험 완료!', false); return;
       }
     }
+    if (this.inRun) this.#updateParty(dt);
     if (this.#updateMonsters(dt)) return;
     if (this.#updateOrbs(dt)) return;
     if (this.mode === 'boss') this.#updateBoss(dt);
@@ -263,7 +267,10 @@ export class World {
       case 'gate_east': return '출발';
       case 'gate_north': return '던전 길';
       case 'campfire': return '공부하기';
-      default: return v.spot.id.startsWith('altar') ? (v.used ? '공격' : '기도') : '말하기';
+      case 'board': return '랭킹 보기';
+      case 'nest': return '펫 둥지';
+      case 'save': return '저장하기';
+      default: if (v.spot.id.startsWith('save_')) return v.used ? '' : '저장하기'; return v.spot.id.startsWith('altar') ? (v.used ? '공격' : '기도') : '말하기';
     }
   }
 
@@ -279,8 +286,13 @@ export class World {
       case 'gate_east': this.#open('start'); return true;
       case 'campfire': this.app.enterFocus(); return true;
       case 'villager': this.#talk(v, VILLAGER_LINES[Math.floor(this.animT * 7) % VILLAGER_LINES.length]); return true;
+      case 'npc_lua': case 'npc_toby': this.#talk(v, tipFor(s.id, this.app.dayNum())); return true;
+      case 'board': this.app.openBoard(); return true;
+      case 'nest': this.app.openNest(); return true;
+      case 'save': this.app.save(); this.app.toast('저장했어요! 이 브라우저에 오늘까지의 기록이 안전하게 남아요'); this.#float(s.x + 0.5, s.y + 2.2, '저장 완료', '#7dffb0'); return true;
       default: break;
     }
+    if (s.id.startsWith('save_')) { if (v.used) return false; this.#useWaystone(v); return true; }
     if (s.id.startsWith('altar')) { if (v.used) return false; this.talkingTo = v; this.#open('altar'); return true; }
     if (s.npc) {
       this.talkingTo = v;
@@ -290,6 +302,54 @@ export class World {
       return true;
     }
     return false;
+  }
+
+  // ---------- AI party (until real friends join: two agents explore with the student) ----------
+
+  /** Picks today's two AI companions (agents other than the student's own body). Off when D.party === false. */
+  #makeParty() {
+    this.party = [];
+    if (this.data.party === false) return;
+    const mine = this.data.look?.body, pool = BODIES.filter((b) => b.id !== mine && !b.id.startsWith('hero_'));
+    const day = this.app.dayNum();
+    for (let i = 0; i < 2 && pool.length; i++) {
+      const body = pool[(day + i * 3) % pool.length];
+      if (this.party.some((m) => m.body === body)) continue;
+      this.party.push({ body, b: null, cd: 0.5 + i * 0.4, atkT: 0, moving: false, faceLeft: false, slot: i });
+    }
+  }
+
+  /** Companions follow the student and hit nearby monsters (half the student's attack, at least 1). */
+  #updateParty(dt) {
+    const p = this.player, dmg = Math.max(1, Math.floor(this.damage / 2));
+    for (const m of this.party ?? []) {
+      if (!m.b || m.b.dist(p.x, p.y) > 7) m.b = new TopBody(p.x + (m.slot ? 0.8 : -0.8), p.y - 0.6, 0.3);
+      m.cd -= dt; m.atkT -= dt;
+      let tx = p.x + (m.slot ? 1.1 : -1.1), ty = p.y - 0.9, target = null, bd = 4.5, reachTo = 0.95;
+      for (const s of this.monsters) { if (s.hp <= 0) continue; const d = m.b.dist(s.b.x, s.b.y); if (d < bd) { bd = d; target = s; } }
+      const boss = this.mode === 'boss' && this.bossHp > 0 && m.b.dist(this.bossBody.x, this.bossBody.y) < 7;
+      if (boss) { tx = this.bossBody.x + (m.slot ? 1 : -1) * (this.bossBody.half + 0.6); ty = this.bossBody.y; }
+      else if (target) { tx = target.b.x; ty = target.b.y; }
+      const dx = tx - m.b.x, dy = ty - m.b.y, d = Math.hypot(dx, dy);
+      const near = boss ? m.b.dist(this.bossBody.x, this.bossBody.y) - this.bossBody.half <= 1.0 : target ? d <= reachTo : d < 0.35;
+      m.moving = !near && d > 0.15;
+      if (m.moving) { const sp = this.speedNow * 0.92; m.b.move((dx / d) * sp * dt, (dy / d) * sp * dt, this.map); }
+      if (Math.abs(dx) > 0.1) m.faceLeft = dx < 0;
+      if (near && m.cd <= 0 && (boss || target)) {
+        m.cd = 1.2; m.atkT = 0.35;
+        if (boss) this.#hitBoss(dmg); else this.#hit(target, dmg, false);
+        if (this.popup === 'result') return;
+      }
+    }
+  }
+
+  /** A field save stone: full hearts, a respawn point for one fall, and the loot so far is kept whole. */
+  #useWaystone(v) {
+    v.used = true; this.checkpoint = [v.spot.x - 0.5, v.spot.y + 0.5];
+    this.banked = new Map(this.runLoot);
+    this.hearts = this.maxHearts; this.app.save();
+    this.#float(v.spot.x + 0.5, v.spot.y + 2.2, '저장 지점! 하트 회복', '#7dffb0');
+    this.#float(v.spot.x + 0.5, v.spot.y + 3, '여기까지 모은 재료는 쓰러져도 지켜져요', '#b3ffd9');
   }
 
   #talk(v, line) { this.talkingTo = v; this.talkText = line; this.#open('talk'); }
@@ -392,6 +452,13 @@ export class World {
     this.hearts--; this.#float(p.x, p.y + 1.6, '-1', '#ff6666');
     this.app.buzz?.(40);
     if (this.hearts > 0) return false;
+    if (this.mode === 'field' && this.checkpoint && !this.revived) {
+      // fell after a save stone: stand up there once, with half the hearts
+      this.revived = true; this.hearts = Math.max(1, Math.ceil(this.maxHearts / 2)); this.invuln = 2;
+      p.x = this.checkpoint[0]; p.y = this.checkpoint[1]; this.kx = this.ky = 0; this.#snapCamera();
+      this.#float(p.x, p.y + 2, '저장 지점에서 다시 일어났어요!', '#7dffb0');
+      return false;
+    }
     this.#finish(this.mode === 'boss' ? '쓰러졌어요. 공부로 장비를 키워서 다시 도전해요' : '쓰러졌어요. 모은 재료의 절반만 가져가요', true);
     return true;
   }
@@ -456,7 +523,8 @@ export class World {
     const t = this.map.get(x, y);
     if (isChest(t)) {
       this.#float(x + 0.5, y + 1.2, t === T.ChestGold ? '황금 상자!' : t === T.ChestIron ? '철 상자!' : '나무 상자!', '#ffd94d');
-      for (const [id, n] of rollChest(t, this.rng, this.dominant)) this.#addLoot(id, n, x + 0.5, y + 0.6);
+      const extra = this.app.lootBonus();   // 세라 킴 buff '꼼꼼한 정리'
+      rollChest(t, this.rng, this.dominant).forEach(([id, n], i) => this.#addLoot(id, n + (i === 0 ? extra : 0), x + 0.5, y + 0.6));
       this.#break(x, y);
       this.#questDone(this.questBook.onChest());
       return;
@@ -467,7 +535,7 @@ export class World {
       this.hits.delete(key); this.crackCell = null;
       const drop = this.map.dropOf(x, y);
       this.#break(x, y);
-      if (drop) this.#addLoot(drop, 1, x + 0.5, y + 0.5);
+      if (drop) this.#addLoot(drop, 1 + this.app.lootBonus(), x + 0.5, y + 0.5);
     } else { this.hits.set(key, h); this.crackCell = [x, y]; }
   }
 
@@ -587,7 +655,11 @@ export class World {
   #finish(reason, died) {
     this.resultTitle = reason; this.#releaseInput();
     this.finalLoot = [];
-    for (const [id, n0] of this.runLoot) { const n = died ? Math.floor(n0 * this.b.deathKeepRatio) : n0; if (n > 0) this.finalLoot.push([id, n]); }
+    for (const [id, n0] of this.runLoot) {
+      const safe = Math.min(n0, this.banked?.get(id) ?? 0);   // saved at a save stone: kept whole
+      const n = died ? safe + Math.floor((n0 - safe) * this.b.deathKeepRatio) : n0;
+      if (n > 0) this.finalLoot.push([id, n]);
+    }
     if (this.bossWon) this.finalLoot.push(...this.boss.rewards);
     this.diedMode = this.mode;
     this.app.save();
@@ -648,8 +720,11 @@ export class World {
           <p>${r}지역 ${regionName(r)} · 게이지 ${b.exploreCost} 사용 (지금 ${d.ledger.gauge}) · 5분</p>
           <p class="dim">숲길을 위로 올라가며 몬스터를 잡고, 상자와 바위를 깨서 재료를 모아요. 길에서 만나는 사람에게 말을 걸면 퀘스트를 줘요.</p>
           ${d.progress.unlockedRegion > 1 ? '<button data-act="region">탐험지 바꾸기</button>' : ''}
+          <p><button class="chip ${d.party !== false ? 'on' : ''}" data-act="party">${d.party !== false ? '✓ ' : ''}AI 동료 2명과 함께 가기</button> <small class="dim">친구가 생기기 전까지 연구소 요원들이 같이 싸워 줘요</small></p>
+          ${this.app.buffToday() ? `<p class="ok small">오늘의 마스터 버프: ${esc(this.app.buffToday().name)} (${esc(this.app.buffToday().desc)})</p>` : ''}
           <div class="row end"><button data-act="back">돌아가기</button><button data-act="go" class="primary">탐험 시작</button></div>`, {
           back: () => this.#close(),
+          party: () => { d.party = d.party === false; this.app.save(); this.#renderPopup(); },
           region: () => { d.exploreRegion = (d.exploreRegion % d.progress.unlockedRegion) + 1; this.#renderPopup(); },
           go: () => { this.popup = null; ui.closeModal(); this.app.startFieldFromTown(); },
         });
@@ -759,10 +834,14 @@ export class World {
         add(s.y + 0.5, () => { this.#sprite(Art.shadowBlob(), s.x + 0.5, s.y + 0.1); this.#sheetSprite(vb, 'idle', s.x + 0.5, s.y + 0.05, this.player.x < s.x + 0.5, 1, this.animT); });
         continue;
       }
-      if (s.npc) { spr = Art.npc(s.id === 'master' ? 0 : s.id === 'villager' ? 1 : s.id === 'npc_2' ? 2 : s.id === 'npc_4' ? 3 : 4); yOff = -0.45; }
+      if (s.npc) { spr = Art.npc(TIP_NPCS[s.id]?.kind ?? (s.id === 'master' ? 0 : s.id === 'villager' ? 1 : s.id === 'npc_2' ? 2 : s.id === 'npc_4' ? 3 : 4)); yOff = -0.45; }
       else if (s.id.startsWith('altar')) { spr = Art.altar(v.used); yOff = -0.45; }
       else if (s.id === 'campfire') { spr = Art.campfire(Math.floor(this.animT * 6)); yOff = -0.3; }
       else if (s.id === 'gate_north') { spr = Art.sign(); xOff = -0.6; }
+      else if (s.id === 'board') { spr = Art.blackboard(); yOff = -0.5; }
+      else if (s.id === 'nest') { spr = Art.petNest(); yOff = -0.45; }
+      else if (s.id === 'save') { spr = Art.saveStone(); yOff = -0.5; }
+      else if (s.id.startsWith('save_')) { spr = Art.waystone(v.used); yOff = -0.45; }
       if (spr) add(s.y + 0.5, () => this.#sprite(spr, s.x + 0.5 + xOff, s.y + 0.5 + yOff));
     }
     for (const s of this.monsters) {
@@ -803,6 +882,16 @@ export class World {
             warn ? 'brightness(1.6)' : '');
         } else this.#sprite(Art.boss(this.boss.kind, open), bb.x, bb.y - 1 + this.hop, flip, 1,
           this.bossFlash > 0 ? HURT : warn ? WARN : null);
+      });
+    }
+    // AI companions
+    for (const m of this.party ?? []) {
+      if (!m.b || !this.inRun) continue;
+      const sh = sheets[m.body.sheet];
+      add(m.b.y, () => {
+        this.#sprite(Art.shadowBlob(), m.b.x, m.b.y - 0.45);
+        if (sh) this.#sheetSprite(sh, m.atkT > 0 ? 'attack' : m.moving ? 'walk' : 'idle', m.b.x, m.b.y - 0.45, m.faceLeft, 1, m.atkT > 0 ? 0.35 - m.atkT : this.animT + m.slot * 0.3);
+        else this.#sprite(Art.npc(2 + m.slot), m.b.x, m.b.y - 0.45, m.faceLeft);
       });
     }
     // player
@@ -889,10 +978,11 @@ export class World {
       ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(ctx, sx - w / 2, sy - base * 0.8, w, base * 1.6, base * 0.5); ctx.fill();
       ctx.fillStyle = col; ctx.fillText(text, sx, sy + 1);
     };
+    if (this.inRun) for (const m of this.party ?? []) if (m.b) label(m.b.x, m.b.y + 1.25, m.body.name.split(' ')[0] + ' · AI', '#bfe3ff');
     for (const v of this.spotViews) {
       const s = v.spot;
       if (s.id === 'campfire' || (s.id.startsWith('altar') && v.used)) continue;
-      const hgt = s.npc ? 1.9 : s.id === 'house' ? 5.6 : s.id === 'lab' ? 6.2 : s.id === 'cave' ? 3.6 : 1.4;
+      const hgt = s.npc ? 1.9 : s.id === 'house' ? 5.6 : s.id === 'lab' ? 6.2 : s.id === 'cave' ? 3.6 : s.id === 'board' ? 2.4 : s.id === 'save' ? 1.9 : 1.4;
       let mark = '';
       if (s.npc && this.mode === 'field') { const q = this.questBook.for(s.id); mark = !q ? '! ' : q.state === 2 ? '✓ ' : '… '; }
       label(s.x + 0.5, s.y + hgt, mark + s.label, s.npc ? (mark === '! ' ? '#ffe07a' : '#fffbe6') : '#fff2bf');

@@ -21,6 +21,25 @@ export function setGoal(L, minutes, b = BALANCE) {
   return true;
 }
 
+/**
+ * Lowest goal today's goal may be lowered to: one step above what was already studied
+ * (so lowering can never finish the goal by itself and pay the goal bonus), and at least goalMin.
+ */
+export function lowestGoal(L, b = BALANCE) {
+  if (L.studiedToday <= 0) return b.goalMin;
+  return Math.max(b.goalMin, b.goalMin + Math.ceil((L.studiedToday + 1 - b.goalMin) / b.goalStep) * b.goalStep);
+}
+
+/** Changes today's goal up or down (down only to lowestGoal, never after the goal bonus). Returns false when refused. */
+export function changeGoal(L, minutes, b = BALANCE) {
+  const c = clampGoal(minutes, b);
+  if (c >= L.goalMinutes) return setGoal(L, c, b);
+  if (L.goalBonusGiven || c < lowestGoal(L, b)) return false;
+  L.goalMinutes = c;
+  L.studyGaugeToday = Math.min(L.studyGaugeToday, c * b.gaugePerStudyMinute);
+  return true;
+}
+
 function store(L, amount, b) {
   const before = L.gauge;
   L.gauge = Math.min(b.gaugeCap, L.gauge + amount);

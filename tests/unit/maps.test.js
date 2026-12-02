@@ -32,7 +32,7 @@ describe('forest field', () => {
   });
   it('stands quest npcs and altars on reachable cells', () => {
     const g = make(), reach = g.reachable();
-    expect(g.spots.length).toBe(5);
+    expect(g.spots.length).toBe(7);   // 3 quest npcs, 2 altars, 2 save stones (sections 3 and 5);
     for (const s of g.spots) {
       expect(s.npc).toBe(s.id.startsWith('npc_'));
       expect(reach[s.y * g.W + s.x] || reach[s.y * g.W + s.x + 1]).toBeTruthy();

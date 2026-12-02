@@ -321,3 +321,63 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 #house .self-form { margin-top: 0.5rem; padding: 0.5rem 0.7rem; border-radius: 0.6rem; background: rgba(0, 0, 0, 0.18); }
 #house .self-form .lbl { margin: 0.4rem 0 0.2rem; font-size: 0.82rem; color: #a9b6d6; }
 #house .chip.add { margin-top: 0.5rem; }
+
+/* 12/2 town extras: class blackboard, pet nest, master buff */
+.chalk { background: #2f5a46; border: 6px solid #8a5a30; border-radius: 0.6rem; padding: 0.8rem 1rem; color: #eef6ee; box-shadow: inset 0 0 30px rgba(0,0,0,0.35); }
+.chalk h2 { color: #fff; }
+.chalk h2 small, .chalk-dim { color: #b8d8c8; }
+.chalk .chip { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.3); color: #eef6ee; }
+.chalk .chip.on { background: #f4f1e8; color: #2f5a46; }
+.chalk-list { list-style: none; margin: 0.6rem 0; padding: 0; }
+.chalk-list li { display: grid; grid-template-columns: 2.2rem 1fr auto auto; gap: 0.6rem; align-items: center; padding: 0.35rem 0.2rem; border-bottom: 1px dashed rgba(255,255,255,0.25); font-family: inherit; }
+.chalk-list li.me { color: #ffe07a; }
+.chalk-list .rk { text-align: center; font-weight: 700; }
+.chalk-list small { color: #b8d8c8; }
+.nest-pic { display: block; width: 120px; margin: 0 auto 0.4rem; image-rendering: pixelated; }
+.nest-row { display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem; border-radius: 0.6rem; background: rgba(255,255,255,0.05); }
+.nest-row .tx { flex: 1; display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.nest-row .bar { max-width: 220px; }
+.pet-face { width: 48px; height: 48px; object-fit: contain; image-rendering: pixelated; flex: none; }
+.buff { display: flex; gap: 0.6rem; align-items: center; margin: 0.6rem 0; padding: 0.6rem 0.8rem; border-radius: 0.7rem; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); }
+.buff img { width: 36px; height: 36px; image-rendering: pixelated; }
+.buff > div { display: flex; flex-direction: column; gap: 0.15rem; }
+.buff.on { border-color: #ffd24a; background: rgba(255, 210, 74, 0.12); }
+.buff.ready { flex-direction: column; align-items: stretch; border-color: #7dffb0; }
+.buff.ready .big small { opacity: 0.8; margin-left: 0.3rem; }
+
+/* study scene under the campfire clock: student with bubbles, 세라 킴 at a mini blackboard */
+.study-scene { position: relative; width: min(420px, 92%); height: 120px; margin: 0.2rem auto 0; }
+.study-scene .mini-board { position: absolute; left: 24%; top: 6px; width: 42%; height: 62px; background: #2f5a46; border: 4px solid #8a5a30; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center; padding: 0 6px; box-shadow: inset 0 0 14px rgba(0,0,0,0.35); opacity: 0.55; transition: opacity 0.6s; }
+.study-scene .mini-board span { color: #f4f1e8; font-size: 0.85rem; text-align: center; line-height: 1.2; overflow: hidden; }
+.study-scene.teaching .mini-board { opacity: 1; }
+.study-scene .sera { position: absolute; left: 2%; bottom: 0; width: 84px; height: 84px; object-fit: contain; image-rendering: pixelated;
+  opacity: 0; transform: translateX(-24px); transition: opacity 0.6s, transform 0.6s; }
+.study-scene.teaching .sera { opacity: 1; transform: translateX(0); }
+.study-scene .student { position: absolute; right: 4%; bottom: 0; width: 96px; height: 110px; }
+.study-scene .student img { position: absolute; left: 6px; bottom: 14px; width: 84px; height: 84px; object-fit: contain; image-rendering: pixelated; }
+.study-scene .desk { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: #8a5a30; border-radius: 4px 4px 2px 2px; border-top: 4px solid #a06a3a; }
+.study-scene .desk::before { content: ''; position: absolute; left: 22px; top: -9px; width: 30px; height: 7px; background: #f4f1e8; border-radius: 2px; box-shadow: 3px -3px 0 #e8d8b0; }
+.study-scene .emote { position: absolute; right: -6px; top: -4px; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 17px; background: #fffdf4; color: #2a2a3a;
+  font-weight: 800; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 0 rgba(0,0,0,0.3);
+  opacity: 0; transform: scale(0.4) translateY(8px); transition: opacity 0.25s, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.study-scene .emote::after { content: ''; position: absolute; left: 6px; bottom: -6px; border: 6px solid transparent; border-top-color: #fffdf4; border-bottom: 0; }
+.study-scene .emote.show { opacity: 1; transform: scale(1) translateY(0); }
+.study-scene .emote img { width: 26px; height: 26px; image-rendering: pixelated; }
+.study-scene .emote:has(img) { background: transparent; box-shadow: none; }
+.study-scene .emote:has(img)::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .study-scene .emote, .study-scene .sera { transition: none; } }
+@media (max-height: 520px) {
+  .study-scene { height: 64px; width: min(360px, 80%); }
+  .study-scene .mini-board { height: 40px; top: 2px; border-width: 3px; }
+  .study-scene .mini-board span { font-size: 0.72rem; }
+  .study-scene .sera { width: 52px; height: 52px; }
+  .study-scene .student { width: 64px; height: 62px; }
+  .study-scene .student img { width: 50px; height: 50px; left: 7px; bottom: 10px; }
+  .study-scene .desk { height: 16px; border-top-width: 3px; }
+  .study-scene .desk::before { left: 14px; top: -6px; width: 20px; height: 5px; }
+  .study-scene .emote { min-width: 26px; height: 26px; font-size: 0.95rem; top: -10px; }
+}
+/* the study scene takes room under the clock: make the clock that much smaller */
+#house .lyric:has(.study-scene) .clock-wrap { width: min(78vw, calc(100dvh - 15rem - 120px), 26rem); }
+@media (max-height: 520px) { #house .lyric:has(.study-scene) .clock-wrap { width: min(78vw, calc(100dvh - 15rem - 64px), 26rem); min-width: 120px; } }

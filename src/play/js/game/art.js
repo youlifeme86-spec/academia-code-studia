@@ -548,6 +548,9 @@ const iconCode = (id) => memo('icon:' + id, () => {
       c.fill(3, 13, 10, 1, C(0x6a8af0));
       c.fill(7, 6, 2, 6, C(0xffd23d)); c.fill(5, 9, 6, 2, C(0xffd23d)); c.fill(6, 7, 1, 1, C(0xffd23d)); c.fill(9, 7, 1, 1, C(0xffd23d)); break;
     }
+    case 'buff_master': // a book with a glowing star (세라 킴 master buff)
+      c.fill(2, 2, 12, 9, C(0x3a5ac0)); c.fill(3, 3, 10, 7, C(0xf4f1e8)); c.fill(7, 3, 2, 7, C(0x2e4a9a));
+      c.fill(7, 11, 2, 4, C(0xffd24a)); c.fill(5, 12, 6, 2, C(0xffd24a)); c.set(8, 15, C(0xfff2b0)); break;
     case 'medal': c.fill(5, 9, 2, 6, C(0xd04a4a)); c.fill(9, 9, 2, 6, C(0x3a5ad0)); c.ellipse(8, 6, 4.5, 4.5, C(0xffd23d)); c.ellipse(8, 6, 2.5, 2.5, C(0xfff2b0)); break;
     case 'chest': c.fill(2, 2, 12, 7, C(0x8a5a30)); c.fill(2, 9, 12, 4, C(0xa86a3a)); c.fill(2, 8, 12, 1, C(0xffd23d)); c.fill(7, 6, 2, 4, C(0xffd23d)); break;
     case 'anvil': c.fill(3, 9, 11, 3, C(0x6a6e7c)); c.fill(1, 10, 3, 2, C(0x6a6e7c)); c.fill(6, 5, 4, 4, C(0x4a4e5c)); c.fill(4, 2, 8, 3, C(0x5a5e6c)); c.fill(4, 11, 8, 1, C(0xb8c0cc)); break;
@@ -592,3 +595,52 @@ export const campfire = (frame) => images['building/campfire_strip']
   ? memo('fire*' + (frame % 4), () => swap('building/campfire_strip', campfireCode(0), frame, 4)) : campfireCode(frame);
 /** Item icon by id: materials, gear, cave treasures ('wing:epic'), pets, perks ('perk_0'..), 'trophy', 'emblem', 'medal', 'chest', 'anvil', 'unknown'. */
 export const icon = (id) => memo('icon*' + id, () => swap('icon/' + ICON_KEY(id), iconCode(id)));
+
+// ---------- 12/2 town extras (code art until the PNGs in assets/buildings are listed in images.json) ----------
+
+/** Class blackboard on two legs (3 cells wide, pivot bottom-centre). */
+const boardCode = () => memo('board', () => {
+  const c = new Pix(48, 42), wood = C(0x8a5a30), dark = C(0x6b4520), slate = C(0x2f5a46);
+  c.fill(6, 0, 3, 14, dark); c.fill(39, 0, 3, 14, dark);
+  c.fill(2, 12, 44, 28, wood); c.fill(4, 14, 40, 24, slate);
+  for (let i = 0; i < 3; i++) { const y = 32 - i * 7; c.fill(7, y, 4, 2, C([0xffd24a, 0xd8dde6, 0xe0a060][i])); c.fill(13, y, 18 - i * 3, 1, C(0xe8efe8)); c.fill(34, y, 6, 1, C(0xb8d8c8)); }
+  c.fill(4, 12, 40, 2, C(0xa06a3a)); c.fill(30, 13, 4, 1, C(0xffffff));
+  c.outline(INK);
+  return c.sprite(0.5, 0);
+});
+/** Pet nest: a big straw nest with an egg (3 cells wide, pivot bottom-centre). */
+const nestCode = () => memo('nest', () => {
+  const c = new Pix(48, 30), straw = C(0xc9a04a), straw2 = C(0xa07a30);
+  c.ellipse(24, 8, 22, 8, straw2); c.ellipse(24, 10, 20, 7, straw); c.ellipse(24, 12, 15, 4, C(0x6b4a22));
+  for (let x = 4; x < 44; x += 3) c.fill(x, 4 + (x % 2), 2, 1, straw2);
+  c.ellipse(20, 17, 5, 6.5, C(0xf4f1e8)); c.fill(18, 17, 2, 2, C(0x3ddc84)); c.fill(21, 20, 2, 1, C(0x3ddc84));
+  c.ellipse(30, 15, 4, 5, C(0xffe9b0)); c.fill(29, 16, 2, 1, C(0xc38bff));
+  c.outline(INK);
+  return c.sprite(0.5, 0.1);
+});
+/** Town save stone: a small pillar with a glowing gem (pivot bottom-centre). */
+const saveStoneCode = () => memo('savestone', () => {
+  const c = new Pix(16, 30), st = C(0x9aa0ae), st2 = C(0x7a8090);
+  c.fill(1, 0, 14, 4, st2); c.fill(3, 4, 10, 16, st); c.fill(3, 4, 2, 16, st2); c.fill(2, 20, 12, 2, st2);
+  c.ellipse(8, 25, 4, 4.5, C(0x35e0ff)); c.ellipse(8, 25.5, 2, 2.5, C(0xc8faff));
+  c.fill(6, 10, 4, 1, C(0x5a6070)); c.fill(6, 13, 4, 1, C(0x5a6070));
+  c.outline(INK);
+  return c.sprite(0.5, 0.05);
+});
+/** Field save stone (lit once used). */
+const waystoneCode = (on) => memo('waystone' + on, () => {
+  const c = new Pix(16, 24), st = C(0x8a8e9c), st2 = C(0x6a6e7c), glow = on ? C(0x7dffb0) : C(0x4a5a6a);
+  c.fill(2, 0, 12, 3, st2); c.fill(4, 3, 8, 15, st); c.fill(4, 3, 2, 15, st2);
+  c.fill(6, 8, 4, 6, glow); c.fill(7, 9, 2, 4, on ? C(0xe0fff0) : C(0x6a7a8a));
+  c.ellipse(8, 20, 3.5, 3.5, glow);
+  c.outline(INK);
+  return c.sprite(0.5, 0.05);
+});
+/** Class blackboard. */
+export const blackboard = () => memo('board*', () => swap('building/blackboard', boardCode()));
+/** Pet nest. */
+export const petNest = () => memo('nest*', () => swap('building/pet_nest', nestCode()));
+/** Town save stone. */
+export const saveStone = () => memo('save*', () => swap('building/save_town', saveStoneCode()));
+/** Field save stone, lit or not. */
+export const waystone = (on) => memo('way*' + on, () => swap(on ? 'building/save_field_on' : 'building/save_field', waystoneCode(on)));

@@ -96,6 +96,9 @@ export class MapGrid {
 /** The fixed town (house bottom-left, lab top-right, north and east roads). */
 export const Town = { W: 30, H: 20, HouseX: 5, HouseY: 4, HouseW: 5, HouseH: 4, LabX: 19, LabY: 12, LabW: 6, LabH: 4, CaveX: 9, CaveY: 16 };
 
+/** Cells of the town extras (object tile; board and nest are 3 tiles wide, centred here). */
+export const TownExtras = Object.freeze({ board: [17, 13], nest: [22, 5], save: [11, 13], lua: [25, 7], toby: [6, 10] });
+
 /** Builds the town. */
 export function generateTown() {
   const { W, H, HouseX, HouseY, HouseW, HouseH, LabX, LabY, LabW, LabH, CaveX, CaveY } = Town;
@@ -133,8 +136,20 @@ export function generateTown() {
   g.set(midX - 3, midY - 2, T.Block);
   g.spots.push({ id: 'campfire', label: '모닥불', x: midX - 3, y: midY - 2, npc: false });
   g.spots.push({ id: 'villager', label: '마을 주민 모모', x: midX + 3, y: midY - 3, npc: true });
+  // 12/2 town extras: class blackboard (ranking), pet nest, save stone, two tip NPCs
+  g.fill(TownExtras.board[0] - 1, TownExtras.board[1], 3, 1, T.Block);
+  g.spots.push({ id: 'board', label: '반 랭킹 칠판', x: TownExtras.board[0], y: TownExtras.board[1], npc: false });
+  g.fill(TownExtras.nest[0] - 1, TownExtras.nest[1], 3, 1, T.Block);
+  g.spots.push({ id: 'nest', label: '펫 둥지', x: TownExtras.nest[0], y: TownExtras.nest[1], npc: false });
+  g.set(TownExtras.save[0], TownExtras.save[1], T.Block);
+  g.spots.push({ id: 'save', label: '저장 석상', x: TownExtras.save[0], y: TownExtras.save[1], npc: false });
+  g.spots.push({ id: 'npc_lua', label: '사서 루아', x: TownExtras.lua[0], y: TownExtras.lua[1], npc: true });
+  g.spots.push({ id: 'npc_toby', label: '시계공 토비', x: TownExtras.toby[0], y: TownExtras.toby[1], npc: true });
   return g;
 }
+
+/** Field sections with a save stone (see core/town.js WAYSTONE_SECTIONS). */
+const WAYSTONES = [3, 5];
 
 /** The forest path. */
 export const Field = { W: 22, SectionH: 18, Bottom: 4, Top: 7 };
@@ -243,6 +258,13 @@ export function generateField(region, sections, weekSeed, daySeed, dominant, sli
       if (ax > W - 3) ax = W - 3;
       g.set(ax, ay, T.Floor);
       g.spots.push({ id: 'altar_' + s, label: '보너스 제단', x: ax, y: ay, npc: false });
+    }
+    if (WAYSTONES.includes(s) && s < sections) {
+      // save stone beside the path near the start of the section: checkpoint + keeps the loot so far
+      const wy = y0 + 4; let wx = -1;
+      for (let x = W - 3; x > 1 && wx < 0; x--) if (g.get(x, wy) === T.Path) wx = x + 2;
+      if (wx > W - 3) wx = W - 3;
+      if (wx > 0) { g.set(wx, wy, T.Floor); g.spots.push({ id: 'save_' + s, label: '저장 지점', x: wx, y: wy, npc: false }); }
     }
     if (s % 2 === 0 && s < sections) {
       const ny = y0 + SectionH / 2; let nx = -1;

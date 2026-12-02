@@ -59,3 +59,19 @@ describe('focus gauge ledger', () => {
     expect(G.dominantSubjectToday(L)).toBe(Subject.Science);
   });
 });
+
+describe('lowering today\'s goal', () => {
+  it('lowers down to one step above what was studied and never pays the bonus by itself', async () => {
+    const L = await import('../../src/play/js/core/ledger.js');
+    const { BALANCE: b } = await import('../../src/play/js/core/balance.js');
+    const led = L.newLedger(); L.setGoal(led, 150, b);
+    expect(L.changeGoal(led, 30, b)).toBe(true); expect(led.goalMinutes).toBe(30);   // nothing studied yet
+    L.setGoal(led, 150, b); L.addStudy(led, 2, 60, true, b);
+    expect(L.lowestGoal(led, b)).toBe(90);
+    expect(L.changeGoal(led, 60, b)).toBe(false);
+    expect(L.changeGoal(led, 90, b)).toBe(true); expect(led.goalBonusGiven).toBe(false);
+    L.addStudy(led, 2, 30, true, b); expect(led.goalBonusGiven).toBe(true);
+    expect(L.changeGoal(led, 30, b)).toBe(false);   // after the goal is met, only up
+    expect(L.changeGoal(led, 120, b)).toBe(true);
+  });
+});
