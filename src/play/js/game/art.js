@@ -256,7 +256,7 @@ const labCode = () => memo('lab', () => {
   return c.sprite(0, 0);
 });
 
-/** People: 0 master 차이안, 1 villager, 2 apprentice, 3 woodcutter, 4 merchant. */
+/** People: 0 master (세라 킴 박사), 1 villager, 2 apprentice, 3 woodcutter, 4 merchant. */
 export const npc = (kind) => memo('npc' + kind, () => {
   const hair = [0x2fb8b0, 0xe8a040, 0x8a5ad0, 0x5a3a20, 0xd04a6a], cloth = [0xf4f6fa, 0x6fa84a, 0x3a5ac0, 0xb0402a, 0x8a6a3a];
   const c = new Pix(16, 24), skin = C(0xffd9b8), h = C(hair[kind % 5]), cl = C(cloth[kind % 5]);

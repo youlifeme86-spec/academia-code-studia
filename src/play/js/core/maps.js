@@ -126,7 +126,7 @@ export function generateTown() {
   g.fill(CaveX, midY + 1, midX - 1 - CaveX, 1, T.Path);
   g.spawnX = hd; g.spawnY = HouseY - 1;
   g.spots.push({ id: 'house', label: '나의 아지트', x: hd, y: HouseY - 1, npc: false });
-  g.spots.push({ id: 'lab', label: '스터디코드 연구소 · 차이안', x: ld, y: LabY - 1, npc: false });
+  g.spots.push({ id: 'lab', label: '스터디코드 연구소 · 세라 킴 박사', x: ld, y: LabY - 1, npc: false });
   g.spots.push({ id: 'cave', label: '시험의 동굴', x: CaveX, y: CaveY - 1, npc: false });
   g.spots.push({ id: 'gate_north', label: '던전 가는 길', x: midX, y: H - 2, npc: false });
   g.spots.push({ id: 'gate_east', label: '필드 탐험', x: W - 2, y: midY, npc: false });

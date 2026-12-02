@@ -1,7 +1,7 @@
 // Words shown in the lab and the room's 도감: notices, update notes, pet list, dungeon guide.
 // Later the teacher's own notices come from the server (Google Sheets); these are the built-in ones.
 
-/** Built-in notices from 차이안. Newest first. */
+/** Built-in notices from 세라 킴 박사. Newest first. */
 export const NOTICES = [
   { date: '12월 1일', title: '시험의 동굴이 생겼어요', body: '중간·기말 점수를 선생님이 넣고 인증하면 2주 동안 마을 왼쪽 위 동굴이 열려요. 국어·영어·수학 80점 이상이면 레어 던전, 지난 시험보다 10점 이상 오르면 준레어 던전에 들어갈 수 있어요.' },
   { date: '12월 1일', title: '공부는 모닥불 앞에서', body: '집중 타이머가 마을 가운데 모닥불로 옮겨졌어요. 모닥불 앞에 앉아 과목과 시간을 고르면 돼요. 중간에 일어나면 타이머가 처음으로 돌아가요.' },

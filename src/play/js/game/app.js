@@ -40,7 +40,7 @@ const PERK_INFO = [
 ];
 const LAB_TABS = ['박사님', '공지', '업데이트', '출석 선물', '랭킹 · 업적', '친구 메시지', '오늘 숙제'];
 /** Doctor of the lab (the master NPC). Changing the name here changes it everywhere in the game. */
-export const DOCTOR = { name: '차이안', title: '박사' };
+export const DOCTOR = { name: '세라 킴', title: '박사' };
 /**
  * Tappable spots in the lab picture (x, y, w, h in % of the picture) → LAB_TABS index.
  * They match the boxes the lab interior was drawn to (assets/rooms/lab.png).
