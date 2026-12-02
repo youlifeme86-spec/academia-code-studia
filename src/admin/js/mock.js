@@ -24,11 +24,11 @@ function student(now, base, pattern, extraToday = {}) {
 export function makeMock(now = new Date()) {
   const d = (b) => dayKey(at(now, b, 0));
   const students = [
-    student(now, { id: 'test01', cname: '테스트연구원', school: '고', grade: 1, goal: 60, consent: d(10), created: d(10), lastLogin: at(now, 0, 9).toISOString(), title: '첫 불꽃', region: 2 },
+    student(now, { id: 'test01', cname: '테스트연구원', school: '고', grade: 1, group: '국영수', goal: 60, consent: d(10), created: d(10), lastLogin: at(now, 0, 9).toISOString(), title: '첫 불꽃', region: 2 },
       (b) => [20, 20, 25, 0, 0, 0].map((m, i) => (b % 3 === i % 3 ? m + 10 : m))),
-    student(now, { id: 'star07', cname: '별빛검객', school: '중', grade: 3, goal: 90, consent: d(20), created: d(20), lastLogin: at(now, 4, 22).toISOString(), title: '', region: 1 },
+    student(now, { id: 'star07', cname: '별빛검객', school: '중', grade: 3, group: '영수', goal: 90, consent: d(20), created: d(20), lastLogin: at(now, 4, 22).toISOString(), title: '', region: 1 },
       (b) => (b < 4 ? null : [30, 30, 30, 0, 0, 0])),
-    student(now, { id: 'dawn22', cname: '새벽달', school: '고', grade: 2, goal: 60, consent: d(15), created: d(15), lastLogin: at(now, 0, 20).toISOString(), title: '연구소 단골', region: 3 },
+    student(now, { id: 'dawn22', cname: '새벽달', school: '고', grade: 2, group: '국영수 EBS', goal: 60, consent: d(15), created: d(15), lastLogin: at(now, 0, 20).toISOString(), title: '연구소 단골', region: 3 },
       (b) => (b === 0 ? [0, 0, 20, 0, 0, 0] : [20, 25, 30, 0, 0, 0]), { unsure: 2 }),
     student(now, { id: 'wind11', cname: '바람결', school: '고', grade: 1, goal: 120, consent: d(18), created: d(18), lastLogin: at(now, 0, 18).toISOString(), title: '숲길 개척자', region: 2 },
       (b) => [30, 40, 40, 10, 10, 0]),

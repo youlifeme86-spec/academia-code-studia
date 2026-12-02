@@ -10,6 +10,9 @@ const TABS = [['home', '현황'], ['patrol', '오늘의 순찰'], ['homework', '
   ['notice', '공지·피드백'], ['students', '학생 계정'], ['new', '계정 만들기'], ['errors', '오류 기록']];
 const STAMPS = [['good', '굿'], ['fire', '불꽃'], ['grow', '성장'], ['cheer', '응원']];
 const WD = '일월화수목금토';
+/** Class groups (반) — same list as the game's core/town.js CLASS_GROUPS; the blackboard ranks each group. */
+const CLASS_GROUPS = ['국영수', '국영수 EBS', '영수', '수학', '영어'];
+const groupSel = (cur, attrs = '') => `<select ${attrs}>${CLASS_GROUPS.map((g) => `<option ${g === cur ? 'selected' : ''}>${g}</option>`).join('')}</select>`;
 const LEVEL = { danger: '위험', caution: '주의', good: '좋음' };
 /** Homework check modes (admin plan v2 + 12/2 request): timer minutes, 과제 완료 by the student, or 과제 완료 + teacher check. */
 const HOW_PILL = {
@@ -40,6 +43,7 @@ class AdminApp {
     this.flash = null;    // a box shown once after an action (new password, entry note)
     root.addEventListener('click', (e) => this.#click(e));
     root.addEventListener('submit', (e) => { e.preventDefault(); this.#submit(e.target); });
+    root.addEventListener('change', (e) => { const id = e.target.dataset.group; const st = id && this.data.students.find((x) => x.id === id); if (st) { st.group = e.target.value; this.#save(); this.toast(`${st.cname} → ${st.group} 반`); } });
     root.addEventListener('input', (e) => { if (e.target.dataset.note) this.notes[e.target.dataset.note] = e.target.value; });
     this.render();
   }
@@ -207,13 +211,14 @@ class AdminApp {
   // ---------- 학생 계정 ----------
   #students() {
     const rows = this.data.students.map((s) => { const l = new Date(s.lastLogin); return `<tr><td>${this.renaming === s.id ? `<div class="row"><input id="rename-input" value="${esc(s.cname)}" maxlength="8" style="width:120px"><button class="primary" data-act="renamesave" data-id="${s.id}">저장</button></div>` : `<b>${esc(s.cname)}</b>`}${/^test/.test(s.id) ? ' <span class="pill blue">테스트</span>' : ''}<br><span class="small muted">${esc(s.id)}</span></td>
-      <td>${s.school}${s.grade}</td><td class="small">${s.lastLogin ? `${l.getMonth() + 1}/${l.getDate()} ${String(l.getHours()).padStart(2, '0')}시` : '-'}</td>
+      <td>${s.school}${s.grade}</td><td>${groupSel(s.group ?? CLASS_GROUPS[0], `data-group="${s.id}" aria-label="${esc(s.cname)} 반"`)}</td><td class="small">${s.lastLogin ? `${l.getMonth() + 1}/${l.getDate()} ${String(l.getHours()).padStart(2, '0')}시` : '-'}</td>
       <td>${s.active ? '<span class="pill">사용 중</span>' : '<span class="pill gray">멈춤</span>'}</td>
       <td class="row"><button data-act="rename" data-id="${s.id}">이름</button><button data-act="newpw" data-id="${s.id}">새 비밀번호</button>
         <button data-act="plink" data-id="${s.id}">보호자 링크</button><button data-act="entry" data-id="${s.id}">입장 안내</button>
         <button data-act="toggle" data-id="${s.id}">${s.active ? '멈추기' : '다시 사용'}</button><button class="danger" data-act="del" data-id="${s.id}">삭제</button></td></tr>`; }).join('');
     return `<div class="card"><h2>학생 계정 <small>${this.data.students.length}명 · 화면에는 캐릭터 이름만 보여요</small></h2>
-      <div class="scroll"><table><tr><th>캐릭터</th><th>학년</th><th>마지막 접속</th><th>상태</th><th></th></tr>${rows}</table></div>
+      <div class="scroll"><table><tr><th>캐릭터</th><th>학년</th><th>반</th><th>마지막 접속</th><th>상태</th><th></th></tr>${rows}</table></div>
+      <p class="tiny muted">반은 마을 칠판 랭킹을 나누는 기준이에요 (국영수 / 국영수 EBS / 영수 …). 바꾸면 바로 저장돼요.</p>
       <p class="tiny muted">아이디가 test로 시작하면 테스트 계정이에요: 새 기능을 먼저 받고, 랭킹과 주간 리포트에서 빠져요.</p></div>`;
   }
 
@@ -225,6 +230,7 @@ class AdminApp {
         <div class="row"><label>아이디 (영문 소문자·숫자 3~20자)<input name="id" pattern="[a-z0-9_]{3,20}" required></label>
           <label>캐릭터 이름 (8자까지)<input name="cname" maxlength="8" required></label>
           <label>학교${sel('school')}</label><label>학년<select name="grade"><option>1</option><option>2</option><option>3</option></select></label>
+          <label>반${groupSel(CLASS_GROUPS[0], 'name="group"')}</label>
           <label>하루 목표(분)<select name="goal">${[30, 60, 90, 120, 150, 180].map((m) => `<option ${m === 60 ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
           <label>보호자 동의일<input name="consent" type="date" required></label>
           <label>비밀번호 (비우면 자동)<input name="pw" minlength="6"></label></div>
@@ -310,7 +316,7 @@ class AdminApp {
         D.notices.push({ no: this.nextNo(D.notices), kind: g('kind'), to: g('to'), text: g('text'), date: this.today() });
         this.#save(); this.render(); this.toast('올렸어요'); break;
       case 'create': {
-        const r = this.#addStudent({ id: g('id'), cname: g('cname'), school: g('school'), grade: +g('grade'), goal: +g('goal'), consent: g('consent'), pw: g('pw') });
+        const r = this.#addStudent({ id: g('id'), cname: g('cname'), school: g('school'), grade: +g('grade'), group: g('group'), goal: +g('goal'), consent: g('consent'), pw: g('pw') });
         if (r.error) { this.toast(r.error); return; }
         this.flash = { title: `${r.cname} 계정을 만들었어요 · 입장 안내`, text: entryNote({ ...r, link: this.link() }) };
         this.#save(); this.render(); break;
@@ -328,14 +334,14 @@ class AdminApp {
     }
   }
 
-  #addStudent({ id, cname, school, grade, goal, consent, pw }) {
+  #addStudent({ id, cname, school, grade, group, goal, consent, pw }) {
     id = String(id ?? '').toLowerCase();
     if (!/^[a-z0-9_]{3,20}$/.test(id)) return { error: '아이디는 영문 소문자·숫자·_ 3~20자로 해 주세요' };
     if (!cname) return { error: '캐릭터 이름을 넣어 주세요' };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(consent ?? '')) return { error: '보호자 동의일을 넣어 주세요' };
     if (this.byId(id)) return { error: '이미 있는 아이디예요' };
     if (pw && pw.length < 6) return { error: '비밀번호는 6자 이상이에요' };
-    const s = { id, cname: cname.slice(0, 8), school, grade, goal, consent, created: this.today(), lastLogin: '', active: true, parentCode: Math.random().toString(36).slice(2, 10), daily: {}, lastFinish: null, title: '', region: 1 };
+    const s = { id, cname: cname.slice(0, 8), school, grade, group: CLASS_GROUPS.includes(group) ? group : CLASS_GROUPS[0], goal, consent, created: this.today(), lastLogin: '', active: true, parentCode: Math.random().toString(36).slice(2, 10), daily: {}, lastFinish: null, title: '', region: 1 };
     this.data.students.push(s);
     return { id, cname: s.cname, pw: pw || randomPw() };
   }
