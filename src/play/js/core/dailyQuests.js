@@ -32,5 +32,33 @@ export function completeByTimer(state, today) {
   return changed;
 }
 
+/** How a self quest is checked: by the campfire timer (minutes in its subject) or by pressing 완료. */
+export const SELF_HOW = { timer: '타이머', done: '과제 완료' };
+/** Minute targets offered for a timer self quest. */
+export const SELF_MINUTES = [20, 30, 45, 60, 90];
+
+/**
+ * A new self quest. Timer quests count only the minutes studied in their subject after they were added
+ * (startMin = today's minutes in that subject now), so they never reuse time already spent on homework.
+ */
+export function newSelfQuest(subject, kind, how, minutes, todayBySubject) {
+  const timer = how === 'timer';
+  return {
+    title: selfTitle(subject, kind) + (timer ? ` ${minutes}분` : ''), subject, kind, how: timer ? 'timer' : 'done',
+    minutes: timer ? minutes : 0, startMin: timer ? (todayBySubject?.[subject] ?? 0) : 0,
+    state: 0, needsAccept: !timer && selfNeedsAccept(kind),
+  };
+}
+
+/** Minutes a timer self quest has so far (0 for 과제 완료 quests). */
+export const selfProgress = (q, today) => (q.how === 'timer' ? Math.max(0, (today?.[q.subject] ?? 0) - (q.startMin ?? 0)) : 0);
+
+/** Marks timer self quests done (0 → 2) when their minutes are met. Returns the indexes that changed. */
+export function completeSelfByTimer(list, today) {
+  const changed = [];
+  list.forEach((q, i) => { if (q.state === 0 && q.how === 'timer' && selfProgress(q, today) >= q.minutes) { q.state = 2; changed.push(i); } });
+  return changed;
+}
+
 /** True when another self quest may be added today. */
 export const canAddSelf = (count) => count < MAX_SELF_PER_DAY;

@@ -13,6 +13,8 @@ export const BALANCE = Object.freeze({
   gaugeCap: 300,
   // timer
   timerChoices: [30, 60, 90],
+  // 쉬는 시간 at the campfire after a finished timer (minutes; no gauge)
+  restChoices: [5, 10],
   maxPauses: 2,
   maxPauseSeconds: 600,
   // exploration

@@ -272,3 +272,52 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 .lab-room .spot span { position: absolute; left: 50%; bottom: 0.2rem; transform: translateX(-50%); white-space: nowrap; font-size: 0.7rem; background: rgba(10, 16, 40, 0.85); padding: 0.1rem 0.4rem; border-radius: 0.4rem; color: #fff2bf; pointer-events: none; }
 .lab-room .spot:hover, .lab-room .spot:focus-visible { border-color: #ffe07a; background: rgba(255, 224, 122, 0.12); }
 #house .room img.shelf-item { position: absolute; width: 3.4%; height: auto; transform: translate(-50%, -100%); image-rendering: pixelated; pointer-events: none; filter: drop-shadow(0 1px 0 rgba(0,0,0,0.5)); }
+
+/* 모닥불 집중: setup steps and the lyrical clock (12/2 request) */
+#house .focus .step { margin-bottom: 0.8rem; }
+#house .focus .step h3 { margin: 0 0 0.3rem; font-size: 1rem; }
+#house .focus #topic { width: min(100%, 22rem); margin-top: 0.3rem; }
+#house .focus .rest-offer { background: rgba(255, 210, 140, 0.1); border: 1px solid rgba(255, 210, 140, 0.35); border-radius: 0.8rem; padding: 0.6rem 0.8rem; }
+#house button.big { font-size: 1.1rem; padding: 0.5rem 1.4rem; }
+#house .lyric { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding-top: 0.4rem; }
+#house .lyric .center { justify-content: center; text-align: center; }
+#house .clock-wrap { position: relative; width: min(78vw, calc(100dvh - 15rem), 26rem); aspect-ratio: 1; }
+#house .lyric-clock { width: 100%; height: 100%; filter: drop-shadow(0 0 2.2rem rgba(255, 170, 90, 0.28)); }
+#house .lyric-clock .tk { stroke: rgba(220, 225, 255, 0.35); stroke-width: 1; }
+#house .lyric-clock .tk.big { stroke: rgba(255, 236, 200, 0.85); stroke-width: 2; stroke-linecap: round; }
+#house .lyric-clock .star { fill: #fff6d8; animation: twinkle 3.2s ease-in-out infinite; }
+#house .lyric-clock .ring-bg { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 5; }
+#house .lyric-clock .ring { fill: none; stroke: url(#ring); stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 0.9s linear; }
+#house .lyric-clock .hand { stroke: #ffe7b8; stroke-width: 2.4; stroke-linecap: round; }
+#house .lyric-clock .hand-tip { fill: #ffd58a; }
+#house .lyric-clock .hub { fill: #ffe7b8; }
+#house .lyric-clock #clock-hand { transition: transform 0.9s linear; }
+#house .clock-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; padding-bottom: 8%; }
+#house .clock-fire { position: absolute; left: 50%; bottom: 18%; width: 13%; transform: translateX(-50%); image-rendering: pixelated; filter: drop-shadow(0 0 0.8rem rgba(255, 150, 60, 0.7)); pointer-events: none; }
+#house .lyric-clock .moon-glow { fill: rgba(255, 220, 150, 0.3); }
+#house #topic { background: rgba(10, 16, 40, 0.6); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 0.5rem; padding: 0.35rem 0.6rem; }
+#house .clock-text b { font-size: clamp(2rem, 7vw, 3.4rem); color: #fff3da; letter-spacing: 0.05em; text-shadow: 0 0 1rem rgba(255, 190, 120, 0.5); font-variant-numeric: tabular-nums; }
+#house .clock-text small { color: rgba(255, 236, 210, 0.7); }
+#house .lyric-sub { margin: 0; color: #ffe9c8; font-size: 1.05rem; text-align: center; }
+#house .lyric.paused .lyric-clock { opacity: 0.6; }
+#house .lyric.rest .lyric-clock .ring { stroke: #9fd8ff; }
+@keyframes twinkle { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #house .lyric-clock .star { animation: none; } }
+
+/* 오늘 할 일: cards with checkbox rows (12/2 request) */
+#house .todo-card { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 0.8rem; padding: 0.6rem 0.9rem 0.8rem; margin-bottom: 0.8rem; }
+#house .todo-card h3 { margin: 0.1rem 0 0.5rem; }
+#house .todo { display: flex; align-items: center; gap: 0.7rem; padding: 0.45rem 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+#house .todo:last-of-type { border-bottom: 0; }
+#house .todo .tx { flex: 1; display: flex; flex-direction: column; }
+#house .todo .tx small { color: #a9b6d6; font-size: 0.78rem; }
+#house .todo.done .tx b { text-decoration: line-through; opacity: 0.6; }
+#house .chk { width: 1.9rem; height: 1.9rem; min-height: 0; padding: 0; border-radius: 0.45rem; border: 2px solid #8fb3ff; background: transparent; color: #0d1830; font-weight: 800; font-size: 1.1rem; flex: none; }
+#house .chk.on { background: #47d18c; border-color: #47d18c; }
+#house .chk.wait { border-color: #f2bf45; color: #f2bf45; }
+#house .chk:disabled:not(.on):not(.wait) { border-style: dashed; opacity: 0.6; }
+#house .todo .del { background: transparent; border: 1px solid rgba(255, 120, 120, 0.6); color: #ff9a9a; border-radius: 0.5rem; padding: 0.15rem 0.6rem; min-height: 0; font-size: 0.8rem; }
+#house .goal-line { display: flex; align-items: baseline; gap: 0.7rem; flex-wrap: wrap; }
+#house .self-form { margin-top: 0.5rem; padding: 0.5rem 0.7rem; border-radius: 0.6rem; background: rgba(0, 0, 0, 0.18); }
+#house .self-form .lbl { margin: 0.4rem 0 0.2rem; font-size: 0.82rem; color: #a9b6d6; }
+#house .chip.add { margin-top: 0.5rem; }

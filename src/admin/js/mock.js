@@ -47,6 +47,7 @@ export function makeMock(now = new Date()) {
       { no: 2, to: 'all', days: [1, 3, 5], subject: 1, how: 'accept', amount: 20, label: '영단어 20개 암기' },
       { no: 3, to: 'all', days: [2, 4], subject: 1, how: 'timer', amount: 30, label: '영어 과제 30분' },
       { no: 4, to: 'star07', days: [6, 0], subject: 0, how: 'timer', amount: 40, label: '국어 비문학 40분' },
+      { no: 5, to: 'all', days: [1, 2, 3, 4, 5], subject: 2, how: 'done', amount: 0, label: '수학 익힘책 4쪽' },
     ],
     scores: [
       { no: 1, id: 'wind11', exam: '2학기 중간', ko: 78, en: 92, ma: 85, extra: { 과학: 88 }, certified: d(3), caveUntil: dayKey(at(now, -11, 0)) },

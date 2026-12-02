@@ -11,6 +11,12 @@ const TABS = [['home', '현황'], ['patrol', '오늘의 순찰'], ['homework', '
 const STAMPS = [['good', '굿'], ['fire', '불꽃'], ['grow', '성장'], ['cheer', '응원']];
 const WD = '일월화수목금토';
 const LEVEL = { danger: '위험', caution: '주의', good: '좋음' };
+/** Homework check modes (admin plan v2 + 12/2 request): timer minutes, 과제 완료 by the student, or 과제 완료 + teacher check. */
+const HOW_PILL = {
+  timer: (h) => `<span class="pill blue">타이머 ${h.amount}분</span>`,
+  done: () => '<span class="pill">과제 완료</span>',
+  accept: () => '<span class="pill gray">과제 완료 + 선생님 확인</span>',
+};
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (sel) => document.querySelector(sel);
@@ -132,7 +138,7 @@ class AdminApp {
   // ---------- 숙제 의뢰 ----------
   #homework() {
     const rows = this.data.homework.map((h) => `<tr><td>${esc(this.cname(h.to))}</td><td>${h.days.map((d) => WD[d]).join(' ')}</td><td>${SUBJECTS[h.subject]}</td>
-      <td>${esc(h.label)}</td><td>${h.how === 'timer' ? `<span class="pill blue">타이머 ${h.amount}분 자동</span>` : `<span class="pill gray">선생님 수락</span>`}</td>
+      <td>${esc(h.label)}</td><td>${HOW_PILL[h.how]?.(h) ?? ''}</td>
       <td><button class="danger" data-act="hwdel" data-v="${h.no}">지우기</button></td></tr>`).join('');
     const today = this.now.getDay();
     const todayList = this.data.homework.filter((h) => h.days.includes(today));
@@ -142,8 +148,9 @@ class AdminApp {
       <form class="card" data-form="homework"><h2>새 숙제</h2>
         <div class="row"><label>누구에게<select name="to"><option value="all">모두</option>${this.data.students.map((s) => `<option value="${s.id}">${esc(s.cname)}</option>`).join('')}</select></label>
           <label>과목<select name="subject">${SUBJECTS.map((n, i) => `<option value="${i}">${n}</option>`).join('')}</select></label>
-          <label>확인 방식<select name="how"><option value="timer">타이머 자동 (분)</option><option value="accept">선생님 수락 (개수·쪽)</option></select></label>
-          <label>분 또는 개수<input name="amount" type="number" min="1" max="300" value="30" style="width:90px"></label></div>
+          <label>확인 방식<select name="how"><option value="timer">타이머 (분)</option><option value="done">과제 완료 (학생이 체크)</option><option value="accept">과제 완료 + 선생님 확인</option></select></label>
+          <label>타이머 분<input name="amount" type="number" min="5" max="300" value="30" style="width:90px"></label></div>
+        <p class="tiny muted">타이머: 학생이 모닥불 타이머로 그 과목을 정한 분만큼 하면 자동 완료. 과제 완료: 학생이 [완료]를 누르면 끝. 선생님 확인: 학생이 [인증하기]를 누르면 [인증 요청] 탭에 와요.</p>
         <div class="row" style="margin-top:8px"><label style="flex:1">숙제 이름 (게임에 보이는 글)<input name="label" placeholder="예: 수학 익힘책 4쪽" maxlength="30" required></label></div>
         <div class="days-pick" style="margin-top:8px">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" name="d${d}" ${d >= 1 && d <= 5 ? 'checked' : ''}>${WD[d]}</label>`).join('')}</div>
         <div class="row end"><button class="primary">숙제 내기</button></div></form>`;
@@ -284,7 +291,7 @@ class AdminApp {
       case 'homework': {
         const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => fd.get('d' + d));
         if (!days.length) { this.toast('요일을 하나 이상 골라 주세요'); return; }
-        D.homework.push({ no: this.nextNo(D.homework), to: g('to'), days, subject: +g('subject'), how: g('how'), amount: +g('amount'), label: g('label') });
+        D.homework.push({ no: this.nextNo(D.homework), to: g('to'), days, subject: +g('subject'), how: g('how'), amount: g('how') === 'timer' ? +g('amount') : 0, label: g('label') });
         this.#save(); this.render(); this.toast('숙제를 냈어요'); break;
       }
       case 'score': {

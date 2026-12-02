@@ -32,7 +32,7 @@ export async function loadImages(base = 'assets/') {
   let list = {};
   try { const r = await fetch(base + 'images.json', { cache: 'no-cache' }); if (r.ok) list = await r.json(); } catch { return; }
   const jobs = [...(list.icons ?? []).map((id) => ['icon/' + id, `${base}icons/${id}.png`]), ...(list.buildings ?? []).map((id) => ['building/' + id, `${base}buildings/${id}.png`]),
-    ...(list.story ?? []).map((id) => ['story/' + id, `${base}story/${id}.png`]), ...(list.rooms ?? []).map((id) => ['room/' + id, `${base}rooms/${id}.png`])];
+    ...(list.story ?? []).map((id) => ['story/' + id, `${base}story/${id}.png`]), ...(list.rooms ?? []).map((id) => ['room/' + id, `${base}rooms/${id}.png`]), ...(list.ui ?? []).map((id) => ['ui/' + id, `${base}ui/${id}.png`])];
   await Promise.all(jobs.map(async ([key, src]) => { try { const im = new Image(); im.src = src; await im.decode(); images[key] = im; } catch { /* keep code art */ } }));
 }
 

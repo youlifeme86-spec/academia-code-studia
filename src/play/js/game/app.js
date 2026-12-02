@@ -6,11 +6,11 @@ import * as Ledger from '../core/ledger.js';
 import { Slot, newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName, countOf, addMat, canCraft, craft, gearScore, canUnlockNext, formatMinutes, engravingOf, equip } from '../core/gear.js';
 import { playerStats, wornSlotOf } from '../core/stats.js';
 import { WEAPON_TYPES, NEW_TYPES, weaponTypeOf, weaponType } from '../core/weapons.js';
-import { sheets, frameUrl, loadVariant } from './sprites.js';
+import { sheets, frameUrl, loadVariant, images } from './sprites.js';
 import { BODIES, HAIR_COLORS, PARTNERS, newLook, fixLook, bodyOf, partnerOf, heroSheetOf } from '../core/looks.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { perkName } from '../core/perks.js';
-import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, selfNeedsAccept, selfTitle, completeByTimer, canAddSelf } from '../core/dailyQuests.js';
+import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, completeByTimer, canAddSelf, SELF_HOW, SELF_MINUTES, newSelfQuest, selfProgress, completeSelfByTimer } from '../core/dailyQuests.js';
 import { WEEKLY_BOSS, bossForRegion } from '../core/bosses.js';
 import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss, sumBonus } from '../core/gradeCave.js';
 import { newAttendance, canOpenGift, openGift, achievements, titlesOf, studyFeedback } from '../core/lab.js';
@@ -59,7 +59,7 @@ function freshSave() {
     masterLog: [], questState: MASTER_QUESTS.map(() => 0), selfQuests: [], expeditions: 0, inHouse: false, place: 'room',
     attendance: newAttendance(), exams: [], caveCleared: {}, trophies: [], treasures: [], messages: [], resetsToday: 0,
     title: '', worn: { wing: -1, charm: -1 }, look: newLook(), // 칭호 id and worn cave treasures (indexes into treasures)
-    timer: { state: 'idle', subject: 2, minutes: 60, elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: 0, finishGauge: 0 },
+    timer: { state: 'idle', subject: 2, minutes: 60, topic: '', elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: 0, finishGauge: 0, restLeft: 0 },
   };
 }
 
@@ -74,7 +74,7 @@ export class AcademiaApp {
     this.testSpeed = false;
     /** Test tools (gauge +100, next day, ...) only with ?test=1 in the link, so students do not see them. */
     this.showTools = new URLSearchParams(location.search).has('test');
-    this.tab = 0; this.labTab = 0; this.caveKind = 'rare'; this.friendTo = 0; this.goalDraft = 90; this.selfSubject = 2; this.selfKind = 0;
+    this.tab = 0; this.labTab = 0; this.caveKind = 'rare'; this.friendTo = 0; this.goalDraft = 90; this.selfSubject = 2; this.selfKind = 0; this.selfHow = 'timer'; this.selfMin = 30; this.selfOpen = false; this.goalEdit = false;
     this.#load();
     this.#rollDays();
     this.world = new World(this, els.canvas, els.hud);
@@ -173,6 +173,11 @@ export class AcademiaApp {
 
   #tickTimer() {
     const t = this.data.timer, now = Date.now();
+    if (t.state === 'rest') {   // 쉬는 시간 at the campfire: just a calm countdown, no gauge, no penalty
+      t.restLeft -= Math.max(0, (now - (t.lastTick || now)) / 1000) * (this.testSpeed ? 60 : 1); t.lastTick = now;
+      if (t.restLeft <= 0) { t.state = 'idle'; t.restLeft = 0; this.audio.chime(); this.toast('쉬는 시간 끝! 다음 공부를 시작해 볼까?'); this.save(); this.renderHouse(); }
+      return;
+    }
     if (t.state !== 'running' && t.state !== 'paused') { t.lastTick = now; return; }
     const dt = Math.max(0, (now - (t.lastTick || now)) / 1000) * (this.testSpeed ? 60 : 1);
     t.lastTick = now;
@@ -201,6 +206,9 @@ export class AcademiaApp {
   }
   #resumeTimer() { this.data.timer.state = 'running'; this.audio.play(); this.save(); this.renderHouse(); }
 
+  /** Reads the free-text topic box on the campfire screen into the timer. */
+  #keepTopic() { const el = this.els.house.querySelector('#topic'); if (el && el.value.trim()) this.data.timer.topic = el.value.trim().slice(0, 24); }
+
   /** Leaving the room or quitting: the run is thrown away, no gauge. */
   #resetTimer(why) {
     const t = this.data.timer;
@@ -214,6 +222,7 @@ export class AcademiaApp {
     const D = this.data, t = D.timer, before = D.ledger.gauge;
     Ledger.addStudy(D.ledger, t.subject, t.minutes, true, this.balance);
     for (const i of completeByTimer(D.questState, D.ledger.todayBySubject)) { Ledger.addQuest(D.ledger, this.balance); this.#log('퀘스트 완료: ' + MASTER_QUESTS[i].title); }
+    for (const i of completeSelfByTimer(D.selfQuests, D.ledger.todayBySubject)) { Ledger.addQuest(D.ledger, this.balance); this.#log('셀프 퀘스트 완료: ' + D.selfQuests[i].title); }
     t.finishGauge = D.ledger.gauge - before; t.state = 'check';
     this.audio.chime(); this.buzz(200);
     this.save(); this.renderHouse(); this.#checkPopup();
@@ -237,8 +246,8 @@ export class AcademiaApp {
   #submitCheck(summary) {
     const D = this.data, t = D.timer, before = D.ledger.gauge, s = summary.trim();
     if (s) Ledger.addSummary(D.ledger, this.balance);
-    this.#log(`${subjectName(t.subject)} ${t.minutes}분 완주 · 이해도 ${UNDERSTAND[t.understanding ?? 1]}${s ? ' · 요약: ' + s : ''} · 멈춤 ${t.pauses}회 · 자리 비움 ${t.away}회`);
-    t.state = 'idle'; this.summaryDraft = '';
+    this.#log(`${subjectName(t.subject)}${t.topic ? ' · ' + t.topic : ''} ${t.minutes}분 완주 · 이해도 ${UNDERSTAND[t.understanding ?? 1]}${s ? ' · 요약: ' + s : ''} · 멈춤 ${t.pauses}회 · 자리 비움 ${t.away}회`);
+    t.state = 'idle'; this.summaryDraft = ''; this.restOffer = true;
     const extra = D.ledger.gauge - before;
     this.ui.closeModal();
     this.toast('마스터에게 보냈어요!' + (extra > 0 ? ` 요약 보너스 게이지 +${extra}` : ''));
@@ -528,9 +537,16 @@ export class AcademiaApp {
 
   #updateTimerView() {
     const el = this.els.house.querySelector('#timer-left'); if (!el) return;
-    const t = this.data.timer, left = Math.max(0, t.minutes * 60 - t.elapsed);
+    const t = this.data.timer, rest = t.state === 'rest';
+    const total = rest ? (t.restTotal || 300) : t.minutes * 60, left = rest ? Math.max(0, t.restLeft) : Math.max(0, total - t.elapsed);
     const s = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
-    if (el.textContent !== s) { el.textContent = s; const bar = this.els.house.querySelector('#timer-bar'); if (bar) bar.style.width = (100 * t.elapsed / (t.minutes * 60)) + '%'; }
+    if (el.textContent !== s) {
+      el.textContent = s;
+      const f = Math.min(1, 1 - left / total), ring = this.els.house.querySelector('#clock-ring'), hand = this.els.house.querySelector('#clock-hand'), pct = this.els.house.querySelector('#timer-pct');
+      if (ring) ring.setAttribute('stroke-dashoffset', String(100 - 100 * f));
+      if (hand) hand.setAttribute('transform', `rotate(${360 * f} 100 100)`);
+      if (pct) pct.textContent = rest ? '쉬는 중' : `${Math.floor(100 * f)}%`;
+    }
     const img = this.els.house.querySelector('#fire-img');
     if (img) { const f = Math.floor(performance.now() / 180) % 2; if (img.dataset.f !== String(f)) { img.dataset.f = f; img.src = this.#fireUrl(f); } }
   }
@@ -557,59 +573,116 @@ export class AcademiaApp {
       <p>오늘 ${L.studiedToday}분 / 목표 ${L.goalMinutes > 0 ? L.goalMinutes + '분' : '<span class="warn">아직 없음</span>'} · 숙제 ${done}/${all} · 트로피 ${D.trophies.length}개</p>`;
   }
 
-  /** The desk: today's goal, homework and self quests. */
+  /** The desk: today's goal, homework and self quests (checkbox list; self quests can be deleted). */
   #todoTab() {
     const D = this.data, L = D.ledger, b = this.balance;
     const subjChips = (cur, act) => Array.from({ length: SUBJECT_COUNT }, (_, i) => `<button class="chip ${cur === i ? 'on' : ''}" data-act="${act}" data-v="${i}">${subjectName(i)}</button>`).join('');
+    // a checkbox row: box (tappable when the student checks it), title, how it is checked, and an optional delete
+    const row = ({ st, title, how, act, v, canTick, del }) => `<div class="todo ${st === 2 ? 'done' : ''}">
+        <button class="chk ${st === 2 ? 'on' : st === 1 ? 'wait' : ''}" ${canTick && st === 0 ? `data-act="${act}" data-v="${v}"` : 'disabled'} aria-label="완료 표시">${st === 2 ? '✓' : st === 1 ? '…' : ''}</button>
+        <div class="tx"><b>${esc(title)}</b><small>${how}</small></div>
+        ${del ? `<button class="del" data-act="sdel" data-v="${v}" aria-label="삭제">삭제</button>` : ''}</div>`;
     const quests = MASTER_QUESTS.map((q, i) => {
-      const st = D.questState[i];
-      const how = byTimer(q) ? `<small>(${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, L.todayBySubject[q.subject])}/${q.minutes}분)</small>` : q.needsAccept ? '<small>(마스터 수락 필요)</small>' : '';
-      return `<div class="rowline"><div>· ${esc(q.title)} ${how} &nbsp; ${this.#stateText(st, q)}</div>
-        ${!byTimer(q) && st === 0 ? `<button class="chip" data-act="qproof" data-v="${i}">인증하기</button>` : ''}</div>`;
+      const st = D.questState[i], timer = byTimer(q);
+      const how = st === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, L.todayBySubject[q.subject])}/${q.minutes}분 · 모닥불에서 하면 자동 체크` : q.needsAccept ? '다 하면 체크 → 선생님이 확인하면 완료' : '다 하면 체크';
+      return row({ st, title: q.title, how, act: 'qproof', v: i, canTick: !timer });
     }).join('');
-    const selfs = D.selfQuests.map((s, i) => `<div class="rowline"><div>· ${esc(s.title)} ${s.needsAccept ? '<small>(마스터 수락 필요)</small>' : ''} &nbsp; ${this.#stateText(s.state, null)}</div>
-      ${s.state === 0 ? `<button class="chip" data-act="sproof" data-v="${i}">인증하기</button>` : ''}</div>`).join('');
-    const addSelf = canAddSelf(D.selfQuests.length)
-      ? `<div class="chips">${subjChips(this.selfSubject, 'ssubj')}</div>
-         <div class="chips">${SELF_KINDS.map((k, i) => `<button class="chip ${this.selfKind === i ? 'on' : ''}" data-act="skind" data-v="${i}">${k}</button>`).join('')}
-           <button class="primary" data-act="sadd">추가</button></div>`
-      : '<p class="dim">오늘 셀프 퀘스트는 다 정했어요.</p>';
+    const selfs = D.selfQuests.map((q, i) => {
+      const timer = q.how === 'timer';
+      const how = q.state === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, selfProgress(q, L.todayBySubject))}/${q.minutes}분 · 모닥불에서 하면 자동 체크` : q.needsAccept ? '다 하면 체크 → 선생님이 확인하면 완료' : '다 하면 체크';
+      return row({ st: q.state, title: q.title, how, act: 'sproof', v: i, canTick: !timer, del: q.state === 0 });
+    }).join('');
+    const editing = !Ledger.hasGoal(L) || this.goalEdit;
+    const goal = editing
+      ? `<div class="chips"><button class="chip" data-act="gminus" aria-label="30분 줄이기">−30</button><b class="goal">${this.goalDraft}분</b><button class="chip" data-act="gplus" aria-label="30분 늘리기">+30</button>
+          <button class="primary" data-act="goal">${Ledger.hasGoal(L) ? '이 시간으로 저장' : '오늘 목표로 정하기'}</button>${Ledger.hasGoal(L) ? '<button class="chip" data-act="goalcancel">취소</button>' : ''}</div>
+         <p class="dim small">${Ledger.hasGoal(L) ? '한 번 정한 목표는 올리기만 할 수 있어요.' : '목표를 정해야 게이지가 생겨요. 목표 시간이 곧 오늘 게이지의 크기예요.'}</p>`
+      : `<div class="goal-line"><b class="goal">${L.goalMinutes}분</b> <span>오늘 ${L.studiedToday}분 했어요 ${L.goalBonusGiven ? '<span class="ok">목표 달성!</span>' : ''}</span>
+          <button class="chip small" data-act="goaledit">목표 늘리기</button></div>
+         <div class="bar wide green"><i style="width:${100 * Ledger.goalProgress(L)}%"></i></div>`;
+    const full = !canAddSelf(D.selfQuests.length);
+    const form = full ? '<p class="dim small">셀프 퀘스트는 하루 3개까지예요. 안 한 걸 삭제하면 다시 만들 수 있어요.</p>' : this.selfOpen
+      ? `<div class="self-form"><p class="lbl">과목</p><div class="chips">${subjChips(this.selfSubject, 'ssubj')}</div>
+         <p class="lbl">무엇을</p><div class="chips">${SELF_KINDS.map((k, i) => `<button class="chip ${this.selfKind === i ? 'on' : ''}" data-act="skind" data-v="${i}">${k}</button>`).join('')}</div>
+         <p class="lbl">확인 방법</p><div class="chips">${Object.entries(SELF_HOW).map(([k, l]) => `<button class="chip ${this.selfHow === k ? 'on' : ''}" data-act="show" data-v="${k}">${l}</button>`).join('')}
+           ${this.selfHow === 'timer' ? ' · ' + SELF_MINUTES.map((m) => `<button class="chip ${this.selfMin === m ? 'on' : ''}" data-act="smin" data-v="${m}">${m}분</button>`).join('') : ''}</div>
+         <p class="dim small">${this.selfHow === 'timer' ? '모닥불 타이머로 이 과목을 공부한 시간이 채워지면 자동으로 체크돼요.' : this.selfKind === 0 ? '다 하면 체크하면 끝이에요.' : '다 하면 체크해요. 선생님이 확인하면 게이지가 들어와요.'}</p>
+         <div class="chips"><button class="primary" data-act="sadd">셀프 퀘스트 만들기</button><button class="chip" data-act="sclose">닫기</button></div></div>`
+      : '<button class="chip add" data-act="sopen">＋ 셀프 퀘스트 새로 만들기</button>';
     return `
-      <h3>1. 오늘의 목표</h3>
-      ${Ledger.hasGoal(L) ? '' : '<p class="dim">목표를 정해야 게이지가 생겨요. 오늘 목표 시간이 곧 오늘 게이지의 크기예요.</p>'}
-      <div class="chips"><button class="chip" data-act="gminus">−30</button><b class="goal">${this.goalDraft}분</b><button class="chip" data-act="gplus">+30</button>
-        <button class="primary" data-act="goal">${Ledger.hasGoal(L) ? '목표 올리기' : '목표 정하기'}</button></div>
-      ${Ledger.hasGoal(L) ? `<p>오늘 ${L.studiedToday}분 / 목표 ${L.goalMinutes}분 ${L.goalBonusGiven ? '<span class="ok">목표 달성!</span>' : ''}</p>
-        <div class="bar wide green"><i style="width:${100 * Ledger.goalProgress(L)}%"></i></div>` : ''}
-      <p class="info small">공부 타이머는 마을 가운데 모닥불 앞에서 시작해요.</p>
-      <h3>2. 오늘의 숙제 <small class="info">마스터가 준 숙제 · 완료하면 게이지 +${b.questGauge}</small></h3>
-      ${quests}
-      <h3>3. 셀프 퀘스트 <small class="info">내가 정하는 공부 · 하루 ${MAX_SELF_PER_DAY}개까지 (${D.selfQuests.length}/${MAX_SELF_PER_DAY})</small></h3>
-      ${selfs}${addSelf}`;
+      <div class="todo-card"><h3>오늘의 목표</h3>${goal}<p class="info small">공부 타이머는 마을 가운데 모닥불 앞에서 시작해요.</p></div>
+      <div class="todo-card"><h3>오늘의 숙제 <small class="info">선생님이 준 숙제 · 완료하면 게이지 +${b.questGauge}</small></h3>${quests}</div>
+      <div class="todo-card"><h3>셀프 퀘스트 <small class="info">내가 정하는 공부 · ${D.selfQuests.length}/${MAX_SELF_PER_DAY}</small></h3>
+        ${selfs || '<p class="dim small">아직 없어요.</p>'}${form}</div>`;
   }
 
-  /** The campfire: subject, minutes, the running clock and today's homework beside it. */
+  /** The campfire: goal, subject, topic and minutes, then the lyrical clock; rest breaks happen here too. */
   #focusScreen() {
     const D = this.data, L = D.ledger, b = this.balance, t = D.timer;
-    const subjChips = Array.from({ length: SUBJECT_COUNT }, (_, i) => `<button class="chip ${t.subject === i ? 'on' : ''}" data-act="tsubj" data-v="${i}">${subjectName(i)}</button>`).join('');
-    let timer;
-    if (t.state === 'idle' || t.state === 'check') {
-      timer = `${Ledger.hasGoal(L) ? '' : '<p class="warn">먼저 아지트 책상에서 오늘 목표를 정해 주세요.</p>'}
-        <div class="chips">${subjChips}</div>
-        <div class="chips">${b.timerChoices.map((m) => `<button class="chip ${t.minutes === m ? 'on' : ''}" data-act="tmin" data-v="${m}">${m}분</button>`).join('')}
-          <button class="primary" data-act="start">공부 시작</button>
-          <button class="chip ${this.audio.enabled ? 'on' : ''}" data-act="sound">${this.audio.enabled ? '♪ 소리 켜짐' : '소리 꺼짐'}</button></div>
-        <p class="dim">끝까지 하면 ${t.minutes}분만큼 게이지가 들어와요. <span class="warn">중간에 일어나면 타이머가 처음으로 돌아가요.</span></p>`;
-    } else {
-      timer = `<div class="clock"><b id="timer-left">--:--</b> <span>${subjectName(t.subject)} ${t.minutes}분${t.state === 'paused' ? ' <span class="warn">일시정지</span>' : ''}</span></div>
-        <div class="bar wide"><i id="timer-bar" style="width:0%"></i></div>
-        <div class="chips">${t.state === 'running' ? `<button class="chip" data-act="pause">일시정지 (${b.maxPauses - t.pauses}번 남음)</button>` : '<button class="primary" data-act="resume">다시 시작</button>'}
-          <button class="chip" data-act="quit">그만하기</button>
-          <button class="chip ${this.audio.enabled ? 'on' : ''}" data-act="sound">${this.audio.enabled ? '♪ 소리 켜짐' : '소리 꺼짐'}</button></div>
-        <p class="warn">지금 일어나거나 그만하면 타이머가 처음으로 돌아가고 게이지를 받지 못해요.</p>`;
+    const fire = `<div class="fire"><img id="fire-img" src="${this.#fireUrl(0)}" alt="모닥불"><p class="dim small">오늘 ${L.studiedToday}분 / 목표 ${L.goalMinutes || '-'}분</p></div>`;
+    if (t.state === 'running' || t.state === 'paused' || t.state === 'rest') {
+      const rest = t.state === 'rest';
+      const btns = rest ? '<button class="chip" data-act="restend">쉬는 시간 끝내기</button>'
+        : `${t.state === 'running' ? `<button class="chip" data-act="pause">일시정지 (${b.maxPauses - t.pauses}번 남음)</button>` : '<button class="primary" data-act="resume">다시 시작</button>'}
+          <button class="chip" data-act="quit">그만하기</button>`;
+      return `<div class="lyric ${rest ? 'rest' : ''} ${t.state === 'paused' ? 'paused' : ''}">
+          ${this.#clockSvg()}
+          <p class="lyric-sub">${rest ? '쉬는 시간 · 모닥불 곁에서 숨 고르기' : `${subjectName(t.subject)}${t.topic ? ' · ' + esc(t.topic) : ''} · ${t.minutes}분${t.state === 'paused' ? ' <span class="warn">잠깐 멈춤</span>' : ''}`}</p>
+          <div class="chips center">${btns}<button class="chip ${this.audio.enabled ? 'on' : ''}" data-act="sound">${this.audio.enabled ? '♪ 소리' : '소리 끔'}</button></div>
+          ${rest ? '' : '<p class="dim small center">모닥불을 떠나거나 그만하면 타이머가 처음으로 돌아가요.</p>'}
+        </div>`;
     }
-    return `<div class="focus"><div class="fire"><img id="fire-img" src="${this.#fireUrl(0)}" alt="모닥불"><p class="dim small">오늘 ${L.studiedToday}분 / 목표 ${L.goalMinutes || '-'}분</p></div>
-      <div class="fbody">${timer}<div class="mini-quests">${this.questTrackerHtml()}</div></div></div>`;
+    // setup: 1 goal (if none) → 2 subject → 3 topic → 4 minutes → start
+    const subjChips = Array.from({ length: SUBJECT_COUNT }, (_, i) => `<button class="chip ${t.subject === i ? 'on' : ''}" data-act="tsubj" data-v="${i}">${subjectName(i)}</button>`).join('');
+    const topics = this.#topicsFor(t.subject);
+    const topicChips = topics.map((x) => `<button class="chip ${t.topic === x ? 'on' : ''}" data-act="ttopic" data-v="${esc(x)}">${esc(x)}</button>`).join('');
+    const goal = Ledger.hasGoal(L) ? '' : `<div class="step"><h3>1. 오늘의 목표</h3><p class="dim small">목표 시간이 곧 오늘 게이지의 크기예요.</p>
+        <div class="chips"><button class="chip" data-act="gminus">−30</button><b class="goal">${this.goalDraft}분</b><button class="chip" data-act="gplus">+30</button><button class="primary" data-act="goal">목표 정하기</button></div></div>`;
+    const n = Ledger.hasGoal(L) ? 0 : 1;
+    const justDone = t.finishGauge > 0 && this.restOffer;
+    return `<div class="focus">${fire}<div class="fbody">
+        ${justDone ? `<div class="step rest-offer"><b>잘했어! 게이지 +${t.finishGauge}</b> <span class="dim small">불 옆에서 잠깐 쉬어 갈래?</span>
+          <div class="chips">${b.restChoices.map((m) => `<button class="chip" data-act="rest" data-v="${m}">${m}분 쉬기</button>`).join('')}<button class="chip" data-act="norest">바로 다음 공부</button></div></div>` : ''}
+        ${goal}
+        <div class="step"><h3>${n + 1}. 과목</h3><div class="chips">${subjChips}</div></div>
+        <div class="step"><h3>${n + 2}. 주제 <small class="info">무엇을 할지 한 줄로</small></h3>
+          <div class="chips">${topicChips}</div>
+          <input id="topic" maxlength="24" placeholder="직접 쓰기: 예) 이차함수 개념 정리" value="${esc(topics.includes(t.topic) ? '' : t.topic)}"></div>
+        <div class="step"><h3>${n + 3}. 시간</h3>
+          <div class="chips">${b.timerChoices.map((m) => `<button class="chip ${t.minutes === m ? 'on' : ''}" data-act="tmin" data-v="${m}">${m}분</button>`).join('')}</div></div>
+        <div class="chips"><button class="primary big" data-act="start" ${Ledger.hasGoal(L) ? '' : 'disabled'}>모닥불 앞에 앉기</button>
+          <button class="chip ${this.audio.enabled ? 'on' : ''}" data-act="sound">${this.audio.enabled ? '♪ 소리 켜짐' : '소리 꺼짐'}</button></div>
+        <p class="dim small">끝까지 하면 ${t.minutes}분만큼 게이지가 들어와요. <span class="warn">중간에 일어나면 타이머가 처음으로 돌아가요.</span></p>
+        <div class="mini-quests">${this.questTrackerHtml()}</div></div></div>`;
+  }
+
+  /** Topic suggestions for a subject: today's unfinished homework and self quests in it, then common study kinds. */
+  #topicsFor(subject) {
+    const D = this.data, out = [];
+    MASTER_QUESTS.forEach((q, i) => { if (q.subject === subject && D.questState[i] !== 2) out.push(q.title); });
+    D.selfQuests.forEach((q) => { if (q.subject === subject && q.state !== 2) out.push(q.title); });
+    for (const k of ['개념 정리', '문제 풀기', '오답 정리', '암기']) out.push(k);
+    return [...new Set(out)].slice(0, 7);
+  }
+
+  /** The lyrical clock: drawn face (assets/ui/clock_face.png) or a starry SVG dial, a progress ring and one hand. */
+  #clockSvg() {
+    const face = images['ui/clock_face'];
+    const ticks = Array.from({ length: 60 }, (_, i) => { const a = i * 6, big = i % 5 === 0; return `<line x1="100" y1="${big ? 14 : 17}" x2="100" y2="${big ? 24 : 21}" transform="rotate(${a} 100 100)" class="${big ? 'tk big' : 'tk'}"/>`; }).join('');
+    const stars = [[48, 62, 1.4], [150, 58, 1.1], [62, 140, 1], [140, 146, 1.3], [100, 44, 0.9], [36, 104, 0.8], [166, 102, 1], [120, 70, 0.7], [76, 80, 0.6]]
+      .map(([x, y, r], i) => `<circle cx="${x}" cy="${y}" r="${r}" class="star" style="animation-delay:${i * 0.37}s"/>`).join('');
+    const hand = images['ui/clock_hand'];
+    return `<div class="clock-wrap">
+      <svg viewBox="0 0 200 200" class="lyric-clock" aria-hidden="true">
+        <defs><radialGradient id="sky" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="#3b3f7a"/><stop offset="0.6" stop-color="#1d2048"/><stop offset="1" stop-color="#0d0f26"/></radialGradient>
+          <linearGradient id="ring" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#ffd58a"/><stop offset="1" stop-color="#ff9a6b"/></linearGradient></defs>
+        ${face ? `<image href="${face.src}" x="0" y="0" width="200" height="200" style="image-rendering:pixelated"/>` : `<circle cx="100" cy="100" r="96" fill="url(#sky)"/>${stars}${ticks}`}
+        <circle cx="100" cy="100" r="88" class="ring-bg"/>
+        <circle id="clock-ring" cx="100" cy="100" r="88" class="ring" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 100 100)"/>
+        <g id="clock-hand" transform="rotate(0 100 100)">${hand ? `<image href="${hand.src}" x="92" y="4" width="16" height="16" style="image-rendering:pixelated"/>` : '<circle cx="100" cy="12" r="7" class="moon-glow"/><circle cx="100" cy="12" r="4" class="hand-tip"/>'}</g>
+      </svg>
+      <div class="clock-text"><b id="timer-left">--:--</b><small id="timer-pct"></small></div>
+      <img class="clock-fire" id="fire-img" src="${this.#fireUrl(0)}" alt=""></div>`;
   }
 
   #trophyTab() {
@@ -917,7 +990,8 @@ export class AcademiaApp {
     };
     return {
       leave: () => {
-        if (D.place === 'fire' && (t.state === 'running' || t.state === 'paused')) this.#confirmPopup(true);
+        if (t.state === 'rest') { t.state = 'idle'; t.restLeft = 0; this.#leaveHouse(); }
+        else if (D.place === 'fire' && (t.state === 'running' || t.state === 'paused')) this.#confirmPopup(true);
         else if (t.state === 'check') this.#checkPopup();
         else this.#leaveHouse();
       },
@@ -938,13 +1012,17 @@ export class AcademiaApp {
       gminus: () => { this.goalDraft = clampGoal(this.goalDraft - b.goalStep, b); r(); },
       gplus: () => { this.goalDraft = clampGoal(this.goalDraft + b.goalStep, b); r(); },
       goal: () => {
-        if (Ledger.setGoal(L, this.goalDraft, b)) { this.toast(`오늘 목표 ${L.goalMinutes}분! 지키면 보너스 게이지 +${b.goalBonusGauge}`); this.save(); }
+        if (Ledger.setGoal(L, this.goalDraft, b)) { this.goalEdit = false; this.toast(`오늘 목표 ${L.goalMinutes}분! 지키면 보너스 게이지 +${b.goalBonusGauge}`); this.save(); }
         else this.toast('오늘 정한 목표는 줄일 수 없어요');
         r();
       },
-      tsubj: (el) => { t.subject = +el.dataset.v; r(); },
-      tmin: (el) => { t.minutes = +el.dataset.v; r(); },
-      start: () => this.#startTimer(),
+      tsubj: (el) => { if (t.subject !== +el.dataset.v) t.topic = ''; t.subject = +el.dataset.v; r(); },
+      tmin: (el) => { this.#keepTopic(); t.minutes = +el.dataset.v; r(); },
+      ttopic: (el) => { t.topic = t.topic === el.dataset.v ? '' : el.dataset.v; r(); },
+      start: () => { this.#keepTopic(); this.restOffer = false; this.#startTimer(); },
+      rest: (el) => { t.state = 'rest'; t.restTotal = +el.dataset.v * 60; t.restLeft = t.restTotal; t.lastTick = Date.now(); this.restOffer = false; this.save(); r(); },
+      norest: () => { this.restOffer = false; r(); },
+      restend: () => { t.state = 'idle'; t.restLeft = 0; this.save(); r(); },
       pause: () => this.#pauseTimer(),
       resume: () => this.#resumeTimer(),
       quit: () => this.#confirmPopup(false),
@@ -953,12 +1031,24 @@ export class AcademiaApp {
       sproof: (el) => { const s = D.selfQuests[+el.dataset.v]; s.state = proof(s, '셀프 퀘스트'); this.save(); r(); },
       ssubj: (el) => { this.selfSubject = +el.dataset.v; r(); },
       skind: (el) => { this.selfKind = +el.dataset.v; r(); },
+      show: (el) => { this.selfHow = el.dataset.v; r(); },
+      smin: (el) => { this.selfMin = +el.dataset.v; r(); },
       sadd: () => {
-        const title = selfTitle(this.selfSubject, this.selfKind);
-        if (D.selfQuests.some((s) => s.title === title)) this.toast('이미 같은 셀프 퀘스트가 있어요');
-        else { D.selfQuests.push({ title, state: 0, needsAccept: selfNeedsAccept(this.selfKind) }); this.#log('셀프 퀘스트 추가: ' + title); this.toast('셀프 퀘스트 추가: ' + title); this.save(); }
+        const q = newSelfQuest(this.selfSubject, this.selfKind, this.selfHow, this.selfMin, L.todayBySubject);
+        if (D.selfQuests.some((s) => s.title === q.title)) this.toast('이미 같은 셀프 퀘스트가 있어요');
+        else { D.selfQuests.push(q); this.selfOpen = false; this.#log('셀프 퀘스트 추가: ' + q.title); this.toast('셀프 퀘스트 추가: ' + q.title); this.save(); }
         r();
       },
+      sopen: () => { this.selfOpen = true; r(); },
+      sclose: () => { this.selfOpen = false; r(); },
+      sdel: (el) => {
+        const i = +el.dataset.v, q = D.selfQuests[i];
+        if (!q || q.state !== 0) return;
+        if (this.delAsk !== i) { this.delAsk = i; this.toast('한 번 더 누르면 삭제돼요'); el.textContent = '정말 삭제'; return; }
+        this.delAsk = null; D.selfQuests.splice(i, 1); this.#log('셀프 퀘스트 삭제: ' + q.title); this.toast('삭제했어요'); this.save(); r();
+      },
+      goaledit: () => { this.goalEdit = true; this.goalDraft = Math.max(this.goalDraft, L.goalMinutes); r(); },
+      goalcancel: () => { this.goalEdit = false; r(); },
       btype: (el) => { this.benchType = el.dataset.v; r(); },
       craft: (el) => {
         const rec = RECIPES[+el.dataset.v];
