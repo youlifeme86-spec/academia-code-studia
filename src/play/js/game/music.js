@@ -45,6 +45,18 @@ export const TRACKS = {
   },
 };
 
+/**
+ * Tracks recorded as files (composed on the art PC, approved by the teacher 2026-12-02): assets/audio/<file>.mp3.
+ * len = exact loop length in seconds (from the original WAV), so the MP3's silent lead-in is skipped when looping.
+ * When a place has a file track it is used; otherwise the code track of the same name plays.
+ */
+export const FILE_TRACKS = {
+  town: { file: 'town_cozy', len: 76.8, vol: 0.5 },
+  field: { file: 'field_bright', len: 58.181814, vol: 0.5 },
+  opening: { file: 'opening_theme', len: 83.478231, vol: 0.5 },
+  home: { file: 'town_theme', len: 61.935465, vol: 0.45 },
+};
+
 /** Parses one bar of the melody into [[midi|null, lengthInEighths], ...]. */
 export function parseBar(bar) {
   const out = [];
@@ -118,6 +130,13 @@ export function renderTrack(tr) {
   return out;
 }
 
+/** Seconds of near-silence an MP3 decoder adds before the music (at most 0.1 s), so loops stay seamless. */
+function leadIn(buf) {
+  const d = buf.getChannelData(0), max = Math.min(d.length, Math.round(buf.sampleRate * 0.1));
+  let i = 0; while (i < max && Math.abs(d[i]) < 1e-4) i++;
+  return i / buf.sampleRate;
+}
+
 /** Plays one background loop at a time, with a short fade. Sound starts only after a tap (iPhone rule). */
 export class Music {
   constructor() { this.ctx = null; this.cache = {}; this.cur = null; this.want = null; this.unlocked = false; }
@@ -133,18 +152,30 @@ export class Music {
     this.unlocked = true; this.#apply();
   }
 
-  /** The track that should play now ('town' | 'field' | 'boss'), or null for silence (e.g. while studying). */
+  /** The track that should play now ('town' | 'field' | 'boss' | 'home' | 'opening'), or null for silence (e.g. while studying). */
   set(name) { if (name === this.want) return; this.want = name; this.#apply(); }
 
   #apply() {
     const name = this.enabled && this.unlocked ? this.want : null;
     if ((this.cur?.name ?? null) === name) return;
-    if (this.cur) { const { src, g } = this.cur, now = this.ctx.currentTime; g.gain.setTargetAtTime(0, now, 0.25); setTimeout(() => { try { src.stop(); } catch { /* stopped */ } }, 1500); this.cur = null; }
+    if (this.cur?.src) { const { src, g } = this.cur, now = this.ctx.currentTime; g.gain.setTargetAtTime(0, now, 0.25); setTimeout(() => { try { src.stop(); } catch { /* stopped */ } }, 1500); }
+    this.cur = null;
     if (!name || !this.ctx) return;
-    const tr = TRACKS[name];
-    if (!this.cache[name]) { const d = renderTrack(tr), b = this.ctx.createBuffer(1, d.length, RATE); b.getChannelData(0).set(d); this.cache[name] = b; }
-    const src = this.ctx.createBufferSource(); src.buffer = this.cache[name]; src.loop = true;
-    const g = this.ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(tr.vol * 0.5, this.ctx.currentTime, 0.4);
+    const ft = FILE_TRACKS[name];
+    if (ft && this.cache[name] === undefined) {   // load the file once, then start it if it is still wanted
+      this.cache[name] = null;
+      fetch(`assets/audio/${ft.file}.mp3`).then((r) => r.arrayBuffer()).then((a) => new Promise((ok, no) => this.ctx.decodeAudioData(a, ok, no)))
+        .then((b) => { this.cache[name] = b; }).catch(() => { this.cache[name] = 'code'; }).finally(() => { if (this.want === name) { this.cur = null; this.#apply(); } });
+      this.cur = { name, src: null, g: null };   // nothing plays while it loads
+      return;
+    }
+    if (ft && this.cache[name] === null) { this.cur = { name, src: null, g: null }; return; }
+    const tr = TRACKS[name] ?? TRACKS.town, file = ft && this.cache[name] !== 'code';
+    if (!file && !(this.cache['code:' + name])) { const d = renderTrack(tr), b = this.ctx.createBuffer(1, d.length, RATE); b.getChannelData(0).set(d); this.cache['code:' + name] = b; }
+    const buf = file ? this.cache[name] : this.cache['code:' + name];
+    const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    if (file) { const lead = leadIn(buf); src.loopStart = lead; src.loopEnd = Math.min(buf.duration, lead + ft.len); }
+    const g = this.ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime((file ? ft.vol : tr.vol) * 0.5, this.ctx.currentTime, 0.4);
     src.connect(g).connect(this.ctx.destination); src.start();
     this.cur = { name, src, g };
   }

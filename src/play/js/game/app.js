@@ -154,7 +154,7 @@ export class AcademiaApp {
     this.#tickTimer();
     // music follows the place; silent while the study timer runs (it has its own calm pad)
     const ts = this.data.timer.state, mode = this.world?.mode;
-    this.music.set(ts === 'running' ? null : this.data.inHouse ? 'town' : mode === 'boss' ? 'boss' : mode === 'field' ? 'field' : 'town');
+    this.music.set(ts === 'running' ? null : this.storyOn ? 'opening' : this.data.inHouse ? 'home' : mode === 'boss' ? 'boss' : mode === 'field' ? 'field' : 'town');
     if (!this.data.inHouse) this.world.frame(dt);
     else this.#updateTimerView();
   }
@@ -722,7 +722,8 @@ export class AcademiaApp {
 
   /** Plays the opening story (after the first character pick, or again from 기록). */
   openStory(after) {
-    playOpening(this.ui, { hero: this.heroSheet(), partner: this.partnerSheet(), name: bodyOf(this.data.look).name, partnerName: partnerOf(this.data.look).name }, after);
+    this.storyOn = true;
+    playOpening(this.ui, { hero: this.heroSheet(), partner: this.partnerSheet(), name: bodyOf(this.data.look).name, partnerName: partnerOf(this.data.look).name }, () => { this.storyOn = false; after?.(); });
   }
 
   /** Name of the worn 칭호 ('' when none). */
@@ -759,6 +760,7 @@ export class AcademiaApp {
    */
   openLooks(first = false) {
     const D = this.data, draft = { ...D.look };
+    if (first) this.storyOn = true;   // the opening theme plays from the first screen
     const pic = (sh) => (sh ? frameUrl(sh, 'idle', 0) : Art.player(0).img.toDataURL());
     const draw = () => {
       const b = bodyOf(draft), p = partnerOf(draft), h = heroSheetOf(draft);
