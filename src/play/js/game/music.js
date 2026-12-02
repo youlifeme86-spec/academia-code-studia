@@ -1,4 +1,5 @@
 // Background music made in code: three original loops (town, forest field, boss), written for this game.
+// Town and field aim for a cozy, bouncy village feel (swing, 7th chords, marimba); nothing is taken from other games.
 // Notes are MIDI numbers per eighth note ('-' holds the note, '.' is a rest). Rendered once per track
 // into a looping buffer the first time it plays, so there are no audio files and nothing copyrighted.
 
@@ -7,33 +8,34 @@ const PREF = 'academia_bgm';
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 /**
- * The tracks. bpm; bars of [chord root, chord tones] for bass and pad; lead = 8 eighths per bar;
- * drums = 'k' kick, 's' snare, 'h' hat, '.' nothing per eighth (one bar, repeated).
+ * The tracks. bpm; swing (0 = straight, 0.33 = shuffled offbeats); bars of [chord root, chord tones];
+ * lead voice and melody (8 eighths per bar); comp = 'pad' (held chords) or 'stab' (short piano chords on 2 and 4);
+ * bass = semitone steps from the root, one per beat; drums = 'k' kick, 's' snare, 'h' hat, '.' nothing per eighth.
  */
 export const TRACKS = {
-  // 모닥불 마을: warm, slow, plucked melody over soft chords (F major)
+  // 모닥불 마을: cozy, relaxed and a little jazzy: swung rhythm, 7th chords, marimba melody, soft piano (C major)
   town: {
-    bpm: 92, lead: 'pluck', vol: 0.5,
-    chords: [[41, [65, 69, 72]], [40, [64, 67, 72]], [38, [62, 65, 69]], [46, [62, 65, 70]], [41, [65, 69, 72]], [36, [64, 67, 72]], [46, [62, 65, 70]], [36, [64, 67, 72]]],
+    bpm: 100, swing: 0.3, lead: 'marimba', comp: 'stab', bass: [0, 7, 12, 7], vol: 0.55,
+    chords: [[48, [64, 67, 71]], [45, [60, 64, 67]], [50, [60, 65, 69]], [43, [59, 65, 67]], [52, [62, 67, 71]], [45, [61, 64, 67]], [50, [60, 65, 69]], [43, [59, 65, 67]]],
     melody: [
-      '72 - 69 - 67 65 67 69', '67 - - - 64 - 65 67', '69 - 65 - 62 - 65 69', '70 - 69 67 65 - 62 -',
-      '72 - 74 72 69 - 67 65', '67 - 69 67 64 - 60 -', '62 65 70 - 69 - 67 65', '67 - - - - - . .',
+      '. 67 72 - 71 72 . 67', '69 - 72 - . 69 67 64', '65 - 69 72 - 74 72 69', '71 - - . 67 - . .',
+      '. 71 74 - 72 71 . 67', '69 - 73 - 76 - 73 69', '74 - 72 69 . 65 69 72', '71 - 67 - 65 - 62 .',
     ],
-    drums: '. . h . . . h .',
+    drums: '. h . h . h . h',
   },
-  // 새싹 숲길: light adventure, a bit faster, walking bass (D minor)
+  // 새싹 숲길: bouncy walk in the woods: hopping bass, bright marimba + whistle, light shuffle (F major)
   field: {
-    bpm: 124, lead: 'square', vol: 0.42,
-    chords: [[38, [62, 65, 69]], [34, [62, 65, 70]], [41, [65, 69, 72]], [36, [64, 67, 72]], [38, [62, 65, 69]], [34, [62, 65, 70]], [43, [62, 67, 70]], [33, [61, 64, 69]]],
+    bpm: 132, swing: 0.22, lead: 'whistle', comp: 'stab', bass: [0, 7, 0, 7], vol: 0.5,
+    chords: [[41, [65, 69, 72]], [46, [62, 65, 70]], [43, [62, 65, 70]], [48, [64, 67, 70]], [41, [65, 69, 72]], [38, [62, 65, 69]], [46, [62, 65, 70]], [48, [64, 67, 70]]],
     melody: [
-      '62 - 65 69 - 67 65 64', '62 - - 58 62 65 - 67', '69 - 72 - 70 69 67 65', '67 - - 64 - 60 64 67',
-      '74 - 72 69 - 67 69 72', '70 - 69 67 - 65 67 69', '67 65 62 - 65 67 69 70', '69 - - 61 - 64 67 69',
+      '72 . 69 . 72 74 72 69', '70 . 74 . 77 - 74 .', '72 70 67 . 70 72 70 67', '72 - - . 76 . 79 .',
+      '77 . 72 . 77 79 77 72', '74 . 72 69 . 65 69 72', '74 76 77 - 74 - 70 -', '72 - 76 - 79 - . .',
     ],
-    drums: 'k . h . s . h h',
+    drums: 'k h s h k k s h',
   },
   // 문지기의 방: tense and driving (E minor)
   boss: {
-    bpm: 144, lead: 'square', vol: 0.42,
+    bpm: 144, swing: 0, lead: 'square', comp: 'pad', bass: [0, 7, 0, 7], vol: 0.42,
     chords: [[40, [64, 67, 71]], [36, [64, 67, 72]], [38, [62, 66, 69]], [35, [63, 66, 71]], [40, [64, 67, 71]], [36, [64, 67, 72]], [38, [62, 66, 69]], [35, [63, 66, 71]]],
     melody: [
       '64 . 64 67 . 64 71 69', '67 . 67 64 . 60 64 67', '66 . 66 69 . 66 74 72', '71 - - 63 66 - 71 -',
@@ -63,6 +65,17 @@ function voice(kind, f, t, dur) {
     const sq = ph < 0.25 ? 1 : -0.33;
     return (sq * 0.45 + Math.sin(2 * Math.PI * f * t) * 0.55) * Math.min(1, t * 60) * Math.exp(-t * 1.2) * (t < dur ? 1 : Math.exp(-(t - dur) * 30));
   }
+  if (kind === 'marimba') {  // wooden mallet: sine with a bright 4th partial that dies fast
+    return (Math.sin(2 * Math.PI * f * t) + 0.35 * Math.sin(2 * Math.PI * f * 4 * t) * Math.exp(-t * 18)) * Math.min(1, t * 400) * Math.exp(-t * 5);
+  }
+  if (kind === 'whistle') { // breathy whistle on top of a marimba hit, short vibrato
+    const vib = 1 + 0.006 * Math.sin(2 * Math.PI * 5.5 * t) * Math.min(1, t * 4);
+    const w = Math.sin(2 * Math.PI * f * vib * t) * Math.min(1, t * 30) * (t < dur ? 1 : Math.exp(-(t - dur) * 25));
+    return w * 0.55 + voice('marimba', f, t, dur) * 0.6;
+  }
+  if (kind === 'keys') {    // soft electric-piano stab
+    return (Math.sin(2 * Math.PI * f * t) + 0.25 * Math.sin(2 * Math.PI * f * 2 * t) * Math.exp(-t * 8)) * Math.min(1, t * 300) * Math.exp(-t * 7);
+  }
   if (kind === 'bass') { const tri = 4 * Math.abs(ph - 0.5) - 1; return tri * Math.min(1, t * 80) * Math.exp(-t * 2.5); }
   // pad: two slightly detuned sines that swell in and out over the bar
   const env = Math.sin(Math.PI * Math.min(1, t / dur));
@@ -72,6 +85,7 @@ function voice(kind, f, t, dur) {
 /** Renders a track into one looping Float32Array (two passes of the 8 bars; the second adds a bell arpeggio). */
 export function renderTrack(tr) {
   const e8 = 60 / tr.bpm / 2, bars = tr.chords.length, passes = 2, barLen = 8 * e8;
+  const at = (k) => k * e8 + (k % 2 ? (tr.swing ?? 0) * e8 : 0);   // start of the k-th eighth in a bar (swung offbeats)
   const n = Math.round(barLen * bars * passes * RATE), out = new Float32Array(n);
   const add = (start, dur, tail, fn, gain) => {
     const i0 = Math.round(start * RATE), i1 = Math.min(n, Math.round((start + dur + tail) * RATE));
@@ -82,18 +96,20 @@ export function renderTrack(tr) {
   for (let p = 0; p < passes; p++) for (let b = 0; b < bars; b++) {
     const t0 = (p * bars + b) * barLen, [root, tones] = tr.chords[b];
     // pad and bass
-    for (const m of tones) add(t0, barLen, 0.05, (t) => voice('pad', hz(m - 12), t, barLen), 0.05);
-    for (let q = 0; q < 4; q++) add(t0 + q * 2 * e8, 2 * e8, 0.05, (t) => voice('bass', hz(root + (q % 2 ? 7 : 0)), t, 2 * e8), 0.16);
+    if (tr.comp === 'stab') for (const k of [2, 6]) for (const m of tones) add(t0 + at(k), e8, 0.4, (t) => voice('keys', hz(m - 12), t, e8), 0.07);
+    else for (const m of tones) add(t0, barLen, 0.05, (t) => voice('pad', hz(m - 12), t, barLen), 0.05);
+    const steps = tr.bass ?? [0, 7, 0, 7];
+    for (let q = 0; q < 4; q++) add(t0 + q * 2 * e8, 2 * e8, 0.05, (t) => voice('bass', hz(root + steps[q]), t, 2 * e8), 0.16);
     // melody
     let x = 0;
-    for (const [m, len] of parseBar(tr.melody[b])) { if (m != null) { const d = len * e8; add(t0 + x * e8, d, 0.25, (t) => voice(tr.lead, hz(m), t, d), 0.17); } x += len; }
+    for (const [m, len] of parseBar(tr.melody[b])) { if (m != null) { const d = len * e8; add(t0 + at(x), d, 0.3, (t) => voice(tr.lead, hz(m), t, d), 0.17); } x += len; }
     // second pass: a quiet bell arpeggio an octave up
-    if (p === 1) tones.forEach((m, k) => add(t0 + (k * 2 + 1) * e8, e8, 0.4, (t) => Math.sin(2 * Math.PI * hz(m + 12) * t) * Math.exp(-t * 6), 0.05));
+    if (p === 1) tones.forEach((m, k) => add(t0 + at(k * 2 + 1), e8, 0.4, (t) => Math.sin(2 * Math.PI * hz(m + 12) * t) * Math.exp(-t * 6), 0.05));
     // drums
     drums.forEach((d, k) => {
-      const s = t0 + k * e8;
+      const s = t0 + at(k);
       if (d === 'k') add(s, 0.16, 0, (t) => Math.sin(2 * Math.PI * (40 + 90 * Math.exp(-t * 30)) * t) * Math.exp(-t * 18), 0.35);
-      if (d === 's') add(s, 0.12, 0, (t) => rnd() * Math.exp(-t * 28), 0.12);
+      if (d === 's') add(s, 0.12, 0, (t) => rnd() * Math.exp(-t * 28), tr.swing ? 0.07 : 0.12);   // softer, brush-like on swung tracks
       if (d === 'h') add(s, 0.04, 0, (t) => rnd() * Math.exp(-t * 90), 0.06);
     });
   }
