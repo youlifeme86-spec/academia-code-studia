@@ -5,7 +5,7 @@ import { loadSheets, loadImages } from './game/sprites.js';
 const $ = (id) => document.getElementById(id);
 const start = () => {
   window.academia = new AcademiaApp({
-    canvas: $('world'), hud: $('hud'), house: $('house'), modal: $('modal'), toast: $('toast'), toolsBtn: $('btn-tools'),
+    canvas: $('world'), hud: $('hud'), house: $('house'), modal: $('modal'), toast: $('toast'), toolsBtn: $('btn-tools'), musicBtn: $('btn-music'),
   });
   $('loading').remove();
 };

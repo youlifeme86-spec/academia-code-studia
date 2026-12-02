@@ -17,6 +17,8 @@ import { newAttendance, canOpenGift, openGift, achievements, titlesOf, studyFeed
 import { NOTICES, UPDATES, PETS, DUNGEON_GUIDE, SAMPLE_FRIENDS } from './content.js';
 import * as Art from './art.js';
 import { StudyAudio } from './audio.js';
+import { Music } from './music.js';
+import { playOpening } from './story.js';
 import { Ui, esc, bindActions } from './ui.js';
 import { World } from './world.js';
 
@@ -56,6 +58,7 @@ export class AcademiaApp {
     this.els = els;
     this.ui = new Ui(els.modal, els.toast);
     this.audio = new StudyAudio();
+    this.music = new Music();
     this.testSpeed = false;
     /** Test tools (gauge +100, next day, ...) only with ?test=1 in the link, so students do not see them. */
     this.showTools = new URLSearchParams(location.search).has('test');
@@ -67,6 +70,13 @@ export class AcademiaApp {
     if (this.data.ledger.goalMinutes > 0) this.goalDraft = this.data.ledger.goalMinutes;
     bindActions(els.house, () => this.houseActions);
     els.toolsBtn.hidden = !this.showTools;
+    // background music: starts on the first tap (iPhone rule), toggled with the ♪ button
+    document.addEventListener('pointerdown', () => this.music.unlock(), { capture: true });
+    if (els.musicBtn) {
+      const label = () => { els.musicBtn.textContent = this.music.enabled ? '♪' : '♪̸'; els.musicBtn.classList.toggle('off', !this.music.enabled); };
+      els.musicBtn.addEventListener('click', () => { this.music.enabled = !this.music.enabled; label(); this.toast(this.music.enabled ? '배경 음악 켜짐' : '배경 음악 꺼짐'); });
+      label();
+    }
     els.toolsBtn.addEventListener('click', () => this.#openTools());
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.data.timer.state === 'running') { this.data.timer.away++; this.save(); } });
     this.#showHouse(this.data.inHouse);
@@ -142,6 +152,9 @@ export class AcademiaApp {
   #frame(now) {
     const dt = Math.max(0, (now - this.last) / 1000); this.last = now;
     this.#tickTimer();
+    // music follows the place; silent while the study timer runs (it has its own calm pad)
+    const ts = this.data.timer.state, mode = this.world?.mode;
+    this.music.set(ts === 'running' ? null : this.data.inHouse ? 'town' : mode === 'boss' ? 'boss' : mode === 'field' ? 'field' : 'town');
     if (!this.data.inHouse) this.world.frame(dt);
     else this.#updateTimerView();
   }
@@ -707,6 +720,11 @@ export class AcademiaApp {
     return sumBonus([w.wing, w.charm].map((i) => D.treasures[i]).filter(Boolean));
   }
 
+  /** Plays the opening story (after the first character pick, or again from 기록). */
+  openStory(after) {
+    playOpening(this.ui, { hero: this.heroSheet(), partner: this.partnerSheet(), name: bodyOf(this.data.look).name, partnerName: partnerOf(this.data.look).name }, after);
+  }
+
   /** Name of the worn 칭호 ('' when none). */
   titleName() { const a = this.#achs().find((x) => x.id === this.data.title && x.done); return a ? a.title : ''; }
 
@@ -770,7 +788,8 @@ export class AcademiaApp {
         close: () => { this.lookDraw = null; this.ui.closeModal(); },
         ok: () => {
           D.look = fixLook({ ...draft, picked: true }); this.save(); this.lookDraw = null; this.ui.closeModal();
-          this.toast(first ? `${bodyOf(D.look).name} 캐릭터로 시작해요. 파트너 ${partnerOf(D.look).name}과 함께해요` : '외형을 바꿨어요');
+          if (first) this.openStory(() => this.toast(`${bodyOf(D.look).name} 캐릭터로 시작해요. 파트너 ${partnerOf(D.look).name}과 함께해요`));
+          else this.toast('외형을 바꿨어요');
           if (this.data.inHouse) this.renderHouse();
         },
       }, { wide: true, cls: 'looks' });
@@ -851,7 +870,8 @@ export class AcademiaApp {
 
   #logTab() {
     const log = this.data.masterLog.map((s) => `<li>${esc(s)}</li>`).join('');
-    return `<h3>마스터에게 보낸 기록 <small class="info">나중에는 이 내용이 선생님 화면(구글 시트)으로 가요</small></h3>
+    return `<div class="row"><button class="chip" data-act="story">▶ 오프닝 스토리 다시 보기</button></div>
+      <h3>마스터에게 보낸 기록 <small class="info">나중에는 이 내용이 선생님 화면(구글 시트)으로 가요</small></h3>
       ${log ? `<ul class="plain">${log}</ul>` : '<p class="dim">아직 보낸 기록이 없어요.</p>'}`;
   }
 
@@ -873,6 +893,7 @@ export class AcademiaApp {
       info: (el) => this.#infoCard(el.dataset.v),
       eslot: (el) => this.#slotPicker(el.dataset.v),
       looks: () => this.openLooks(false),
+      story: () => this.openStory(),
       title: (el) => {
         const a = this.#achs().find((x) => x.id === el.dataset.v);
         if (!a?.done) { this.toast(`아직 잠겨 있어요: ${a?.desc ?? ''}`); return; }
