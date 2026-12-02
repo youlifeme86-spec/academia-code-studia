@@ -48,7 +48,21 @@ export function boardFor(group, classmates, me) {
 /** Town NPCs who give study tips. Their line changes every day. */
 export const TIP_NPCS = Object.freeze({
   npc_lua: {
-    name: '사서 루아', kind: 2,
+    name: '사서 루아', kind: 2, title: '마을 도서관 사서', emote: 'think', sheet: 'npc_lua',
+    intro: '조용히 해 줄래? …농담이야. 나는 루아, 마을 도서관을 지키고 있어. 외우기, 정리하기라면 뭐든 물어봐.',
+    talk: [
+      '도서관 책은 전부 내가 정리했어. 정리를 잘하면, 찾을 때 머리가 덜 아프거든. 공책도 똑같아.',
+      '어릴 땐 나도 단어를 진짜 못 외웠어. 그래서 매일 10개씩, 자기 전에 한 번 더 봤지. 그게 다야.',
+      '토비는 시끄럽지만 좋은 애야. 시계 소리가 도서관까지 들리는 건 좀 곤란하지만.',
+      '세라 킴 박사님은 가끔 도서관에 와서 아무 말 없이 세 시간씩 읽다 가셔. 멋있지?',
+      '책갈피 리본은 엄마가 준 거야. 이걸 꽂으면 어디까지 읽었는지 절대 안 잊어버려.',
+    ],
+    ask: [
+      ['단어가 안 외워져요', '한 번에 많이 말고, 20개를 세 번 나눠 봐. 아침에 보고, 점심에 가리고 말해 보고, 자기 전에 틀린 것만 다시. 다음 날 틀린 것부터 시작!'],
+      ['요약정리는 어떻게 해요?', '교과서를 덮고 기억나는 것부터 써. 그다음 책을 펴서 빠진 걸 다른 색으로 채워. 그 다른 색이 네가 다시 볼 곳이야.'],
+      ['집중이 금방 깨져요', '책상 위에 오늘 할 것 하나만 올려 둬. 폰은 다른 방에. 처음 5분만 버티면 머리가 알아서 따라와.'],
+    ],
+    gifts: [[3, 'gel', 2, '책 사이에 끼워 둔 말린 젤이야. 펫 간식으로 딱이지.'], [7, 'crystal_korean', 2, '오래된 사전에서 나온 결정이야. 너한테 더 필요할 것 같아.']],
     tips: [
       '목표 시간은 “조금 아쉬운” 정도가 좋아. 매일 채울 수 있어야 연속 기록이 쌓이거든.',
       '모닥불에서 주제를 적고 시작해 봐. “수학 공부”보다 “이차함수 연습문제 10개”가 훨씬 잘 끝나.',
@@ -60,7 +74,21 @@ export const TIP_NPCS = Object.freeze({
     ],
   },
   npc_toby: {
-    name: '시계공 토비', kind: 4,
+    name: '시계공 토비', kind: 4, title: '마을 시계 수리공', emote: 'idea', sheet: 'npc_toby',
+    intro: '어이, 왔구나! 나는 토비, 마을 시계는 다 내가 고쳐. 모닥불 타이머도 내가 맞춰 둔 거라고!',
+    talk: [
+      '시계는 거짓말을 안 해. 30분은 언제나 30분이지. 문제는 그 30분 동안 네가 뭘 하느냐야!',
+      '이 고글? 작은 톱니를 볼 때 써. 공부할 때도 작은 데부터 보면 큰 게 보여.',
+      '루아는 내가 시끄럽대. 근데 루아 도서관 벽시계도 내가 고쳐 줬거든? 흥.',
+      '모닥불 타이머가 멈추는 건 고장이 아니야. 네가 자리를 떠서 그래. 시계는 정직하다니까.',
+      '나도 예전엔 미루기 버섯한테 자주 졌어. 그래서 시작 시간을 정해 두고 종이 울리면 무조건 앉았지.',
+    ],
+    ask: [
+      ['타이머는 몇 분이 좋아요?', '처음엔 30분! 끝까지 해냈다는 느낌이 제일 중요해. 일주일 연속 성공하면 45분, 그다음 60분으로 늘려.'],
+      ['쉬는 시간엔 뭐 해요?', '눈 감고 스트레칭, 물 한 잔, 창밖 보기. 폰은 안 돼! 5분 쉬려다 50분 사라지는 마법을 봤거든.'],
+      ['언제 공부하는 게 좋아요?', '매일 같은 시간에 시작하는 게 최고야. 시계처럼! 몸이 그 시간을 기억하면 앉는 게 쉬워져.'],
+    ],
+    gifts: [[3, 'copper', 3, '시계 고치다 남은 구리야. 작업대에서 쓸 수 있을걸?'], [7, 'iron', 2, '특별히 아끼던 철 부품이야. 좋은 무기 만들어!']],
     tips: [
       '30분 타이머로 시작해 봐. 익숙해지면 45분, 60분으로 늘리면 돼.',
       '공부가 끝나면 5분 쉬기를 꼭 눌러. 쉬는 것도 실력이야.',
@@ -72,6 +100,21 @@ export const TIP_NPCS = Object.freeze({
     ],
   },
 });
+
+/** Friendship with a town NPC: +1 for the first talk of each day, up to NPC_BOND_MAX. */
+export const NPC_BOND_MAX = 10;
+/**
+ * Records today's talk. state = {bond, day, got:[levels]} (changed in place).
+ * @returns {{first:boolean, gift:null|[number,string,number,string]}} gift = [level, material, count, line] newly reached
+ */
+export function talkToNpc(npcId, state, day) {
+  const n = TIP_NPCS[npcId];
+  if (!n || state.day === day) return { first: false, gift: null };
+  state.day = day; state.bond = Math.min(NPC_BOND_MAX, (state.bond ?? 0) + 1); state.got ??= [];
+  const gift = n.gifts.find(([lv]) => state.bond >= lv && !state.got.includes(lv)) ?? null;
+  if (gift) state.got.push(gift[0]);
+  return { first: true, gift };
+}
 
 /** The tip an NPC gives on a day (day = any whole day number). */
 export function tipFor(npcId, day) {

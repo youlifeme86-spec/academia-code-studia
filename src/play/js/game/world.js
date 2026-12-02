@@ -19,7 +19,7 @@ import { bossForRegion } from '../core/bosses.js';
 import { tipFor, TIP_NPCS } from '../core/town.js';
 import { BODIES } from '../core/looks.js';
 import * as Art from './art.js';
-import { sheets, frameRect } from './sprites.js';
+import { sheets, frameRect, images } from './sprites.js';
 
 import { esc } from './ui.js';
 
@@ -286,7 +286,7 @@ export class World {
       case 'gate_east': this.#open('start'); return true;
       case 'campfire': this.app.enterFocus(); return true;
       case 'villager': this.#talk(v, VILLAGER_LINES[Math.floor(this.animT * 7) % VILLAGER_LINES.length]); return true;
-      case 'npc_lua': case 'npc_toby': this.#talk(v, tipFor(s.id, this.app.dayNum())); return true;
+      case 'npc_lua': case 'npc_toby': this.popup = 'npc'; this.#releaseInput(); this.app.openNpc(s.id); return true;
       case 'board': this.app.openBoard(); return true;
       case 'nest': this.app.openNest(); return true;
       case 'save': this.app.save(); this.app.toast('저장했어요! 이 브라우저에 오늘까지의 기록이 안전하게 남아요'); this.#float(s.x + 0.5, s.y + 2.2, '저장 완료', '#7dffb0'); return true;
@@ -832,6 +832,21 @@ export class World {
       if (s.npc && s.id === 'villager' && sheets.villager_baker) {
         const vb = sheets.villager_baker;
         add(s.y + 0.5, () => { this.#sprite(Art.shadowBlob(), s.x + 0.5, s.y + 0.1); this.#sheetSprite(vb, 'idle', s.x + 0.5, s.y + 0.05, this.player.x < s.x + 0.5, 1, this.animT); });
+        continue;
+      }
+      if (TIP_NPCS[s.id]) {
+        // town tip NPCs: drawn sheet when the PC art is in, a slow idle sway, face the student, and a thought bubble now and then
+        const n = TIP_NPCS[s.id], sh = sheets[n.sheet], sway = Math.sin(this.animT * 0.6 + s.x) * 0.25, x = s.x + 0.5 + sway, left = this.player.x < x;
+        add(s.y + 0.5, () => {
+          this.#sprite(Art.shadowBlob(), x, s.y + 0.1);
+          if (sh) this.#sheetSprite(sh, Math.abs(Math.cos(this.animT * 0.6 + s.x)) > 0.6 ? 'walk' : 'idle', x, s.y + 0.05, left, 1, this.animT);
+          else this.#sprite(Art.npc(n.kind), x, s.y + 0.05, left);
+          const em = images['ui/emotes/' + (this.player.dist(x, s.y) < 3 ? 'exclaim' : n.emote)];
+          if (em && (this.player.dist(x, s.y) < 3 || Math.floor(this.animT / 3 + s.x) % 3 === 0)) {
+            const [sx, sy] = this.#toScreen(x + 0.55, s.y + 2.55), k = this.ts / 40;
+            this.ctx.drawImage(em, sx - 12 * k, sy - 12 * k, 24 * k, 24 * k);
+          }
+        });
         continue;
       }
       if (s.npc) { spr = Art.npc(TIP_NPCS[s.id]?.kind ?? (s.id === 'master' ? 0 : s.id === 'villager' ? 1 : s.id === 'npc_2' ? 2 : s.id === 'npc_4' ? 3 : 4)); yOff = -0.45; }

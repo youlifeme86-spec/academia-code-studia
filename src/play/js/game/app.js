@@ -15,6 +15,7 @@ import { WEEKLY_BOSS, bossForRegion } from '../core/bosses.js';
 import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss, sumBonus } from '../core/gradeCave.js';
 import { newAttendance, canOpenGift, openGift, achievements, titlesOf, studyFeedback } from '../core/lab.js';
 import { NOTICES, UPDATES, PETS, DUNGEON_GUIDE, SAMPLE_FRIENDS } from './content.js';
+import { TIP_NPCS, tipFor, talkToNpc, NPC_BOND_MAX } from '../core/town.js';
 import { CLASS_GROUPS, SAMPLE_CLASSMATES, boardFor, buffOffer, buffReady, activeBuff, buffBonus, HATCHED_PETS, HATCH_MINUTES, STARTER_HATCH_MINUTES, hatchProgress } from '../core/town.js';
 import { PET, PET_ABILITIES, STAGES, newPet, rollPetDay, care, moodOf, petBonus, stageOf, xpToNext } from '../core/pets.js';
 import { TIER_OF_GRADE } from '../core/gradeCave.js';
@@ -62,7 +63,7 @@ function freshSave() {
     dungeonBroken: [], lastDay: '', lastWeek: -1, dayOffset: 0, exploreRegion: 1,
     masterLog: [], questState: MASTER_QUESTS.map(() => 0), selfQuests: [], expeditions: 0, inHouse: false, place: 'room',
     attendance: newAttendance(), exams: [], caveCleared: {}, trophies: [], treasures: [], messages: [], resetsToday: 0,
-    weekMin: 0, classGroup: '국영수', masterBuff: null, nest: {}, pets: {}, starterEgg: false, activePet: '', party: true,   // 12/2: blackboard, buff, nest, AI party
+    weekMin: 0, classGroup: '국영수', masterBuff: null, nest: {}, pets: {}, npcs: {}, starterEgg: false, activePet: '', party: true,   // 12/2: blackboard, buff, nest, AI party
     title: '', worn: { wing: -1, charm: -1 }, look: newLook(), // 칭호 id and worn cave treasures (indexes into treasures)
     timer: { state: 'idle', subject: 2, minutes: 60, topic: '', elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: 0, finishGauge: 0, restLeft: 0 },
   };
@@ -987,6 +988,36 @@ export class AcademiaApp {
         this.openNest();
       },
     }, { wide: true });
+  }
+
+  // ---------- town NPCs with tips (사서 루아, 시계공 토비) ----------
+
+  /** Talk card: portrait, intro, friendship hearts, 오늘의 팁 / 이야기하기 / 질문하기, and gifts at friendship 3 and 7. */
+  openNpc(id, view = 'tip', arg = 0) {
+    const D = this.data, n = TIP_NPCS[id]; if (!n) return;
+    const st = ((D.npcs ??= {})[id] ??= { bond: 0, day: -1, got: [] });
+    let gift = '';
+    if (view === 'tip') {
+      const r = talkToNpc(id, st, this.dayNum());
+      if (r.gift) { const [, mat, cnt, line] = r.gift; addMat(D.loadout, mat, cnt); gift = `<div class="npc-gift">🎁 “${esc(line)}” <b>${materialName(mat)} x${cnt}</b></div>`; }
+      if (r.first) this.save();
+    }
+    const sh = sheets[n.sheet], face = sh ? frameUrl(sh, 'idle', 0) : Art.npc(n.kind).img.toDataURL();
+    const hearts = Array.from({ length: NPC_BOND_MAX }, (_, i) => `<span class="${i < st.bond ? 'on' : ''}">♥</span>`).join('');
+    const line = view === 'tip' ? tipFor(id, this.dayNum()) : view === 'talk' ? n.talk[(this.dayNum() + arg) % n.talk.length] : view === 'answer' ? n.ask[arg][1] : view === 'intro' ? n.intro : '';
+    const body = view === 'ask'
+      ? `<div class="col">${n.ask.map(([q], i) => `<button class="big" data-act="nask" data-v="${i}">${esc(q)}</button>`).join('')}</div>`
+      : `<p class="talk">“${esc(line)}”</p>`;
+    this.ui.modal(`<div class="npc-head"><img class="npc-face" src="${face}" alt=""><div><h2>${esc(n.name)} <small>${esc(n.title)}</small></h2>
+        <div class="npc-hearts" aria-label="친밀도 ${st.bond}/${NPC_BOND_MAX}">${hearts}</div></div></div>
+      ${view === 'tip' ? `<p class="lbl">오늘의 공부 팁</p>` : view === 'answer' ? `<p class="lbl">Q. ${esc(n.ask[arg][0])}</p>` : ''}${body}${gift}
+      <div class="chips">${[['tip', '오늘의 팁'], ['talk', '이야기하기'], ['ask', '질문하기'], ['intro', '자기소개']].map(([v, l]) => `<button class="chip ${view === v || (view === 'answer' && v === 'ask') ? 'on' : ''}" data-act="nview" data-v="${v}">${l}</button>`).join('')}</div>
+      <p class="dim small">하루 한 번 말을 걸면 친밀도가 올라요. 친밀도 3, 7이 되면 작은 선물을 줘요.</p>
+      <div class="row end"><button class="primary" data-act="close">고마워요</button></div>`, {
+      nview: (el) => this.openNpc(id, el.dataset.v, el.dataset.v === 'talk' ? (this.npcTalkN = (this.npcTalkN ?? 0) + 1) : 0),
+      nask: (el) => this.openNpc(id, 'answer', +el.dataset.v),
+      close: () => { this.ui.closeModal(); this.world.popup = null; },
+    });
   }
 
   // ---------- class blackboard ----------

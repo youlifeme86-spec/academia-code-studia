@@ -54,3 +54,14 @@ describe('pet nest', () => {
     expect(hatchProgress({ start: 100 }, 100 + HATCH_MINUTES + 40)).toMatchObject({ done: HATCH_MINUTES, ready: true, pct: 100 });
   });
 });
+
+describe('town NPC friendship', () => {
+  it('rises once a day and hands each gift once', async () => {
+    const { talkToNpc, TIP_NPCS } = await import('../../src/play/js/core/town.js');
+    const st = { bond: 2 };
+    expect(talkToNpc('npc_lua', st, 1)).toMatchObject({ first: true, gift: TIP_NPCS.npc_lua.gifts[0] });
+    expect(talkToNpc('npc_lua', st, 1)).toEqual({ first: false, gift: null });
+    expect(talkToNpc('npc_lua', st, 2).gift).toBeNull();
+    expect(st.bond).toBe(4);
+  });
+});

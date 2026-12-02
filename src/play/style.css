@@ -415,3 +415,11 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 .pet-growth .stg-arrow { opacity: 0.6; }
 .pet-abil li { padding: 0.3rem 0; opacity: 0.55; }
 .pet-abil li.on { opacity: 1; }
+
+/* town NPC talk card */
+.npc-head { display: flex; gap: 0.8rem; align-items: center; margin-bottom: 0.4rem; }
+.npc-face { width: 72px; height: 72px; object-fit: contain; image-rendering: pixelated; background: #24345a; border-radius: 0.8rem; padding: 4px; }
+.npc-head h2 { margin: 0; }
+.npc-hearts span { color: rgba(255,255,255,0.2); font-size: 0.95rem; margin-right: 1px; }
+.npc-hearts span.on { color: #ff7fb0; }
+.npc-gift { margin: 0.5rem 0; padding: 0.5rem 0.7rem; border-radius: 0.6rem; background: rgba(255, 210, 74, 0.12); border: 1px solid #ffd24a; }
