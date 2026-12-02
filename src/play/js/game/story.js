@@ -1,6 +1,6 @@
 // The opening story: eight picture cards shown once after the first character pick (and again from 기록).
 // Pictures are put together from the game's own sprites and buildings, so they always match the art.
-import { sheets, frameUrl } from './sprites.js';
+import { sheets, frameUrl, images } from './sprites.js';
 import * as Art from './art.js';
 import { esc } from './ui.js';
 
@@ -61,7 +61,9 @@ export function playOpening(ui, ctx, onDone) {
   const vars = { name: ctx.name, partner: ctx.partnerName };
   const draw = () => {
     const s = OPENING[i];
-    const pics = s.pics.map((p) => { const u = picUrl(p, ctx); return u ? `<img src="${u}" alt="" style="left:${p.x}%;top:${p.y}%;height:${p.h}%;${p.flip ? 'transform:translate(-50%,-100%) scaleX(-1)' : ''}">` : ''; }).join('');
+    // an illustrated cut (assets/story/cutN.png) replaces the sprite collage when it exists
+    const cut = images['story/cut' + (i + 1)];
+    const pics = cut ? `<img class="cut" src="${cut.src}" alt="">` : s.pics.map((p) => { const u = picUrl(p, ctx); return u ? `<img src="${u}" alt="" style="left:${p.x}%;top:${p.y}%;height:${p.h}%;${p.flip ? 'transform:translate(-50%,-100%) scaleX(-1)' : ''}">` : ''; }).join('');
     const extra = (s.clock ? `<div class="story-clock">${s.clock}</div>` : '') + (s.title ? '<div class="story-title">아카데미아<small>코드 스터디아</small></div>' : '');
     ui.modal(`<div class="story-stage" style="background:${BG[s.bg]}" data-act="next">${pics}${extra}
         <div class="story-dots">${OPENING.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>

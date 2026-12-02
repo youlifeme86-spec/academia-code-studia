@@ -262,3 +262,4 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 .story-title small { font-size: 1.1rem; color: #9fd6ff; letter-spacing: 0.3em; text-shadow: none; }
 .story-text { padding: 0.8rem 1.1rem 0.7rem; cursor: pointer; background: #14182e; border-top: 3px solid #2b3358; }
 .story-text b { color: #7fe0ff; } .story-text p { margin: 0.3rem 0; font-size: 1.05rem; line-height: 1.5; } .story-text small { color: #8a93b8; float: right; }
+.story-stage img.cut { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; transform: none; }

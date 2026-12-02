@@ -27,11 +27,12 @@ export function metaFromGen(man, entry = {}) {
 /** Single PNGs that replace code art, by key: 'icon/<id>' and 'building/<id>' (see assets/images.json). */
 export const images = {};
 
-/** Loads the PNGs listed in assets/images.json: {"icons": [ids], "buildings": [ids]}. Missing files are skipped. */
+/** Loads the PNGs listed in assets/images.json: {"icons": [ids], "buildings": [ids], "story": [ids]}. Missing files are skipped. */
 export async function loadImages(base = 'assets/') {
   let list = {};
   try { const r = await fetch(base + 'images.json', { cache: 'no-cache' }); if (r.ok) list = await r.json(); } catch { return; }
-  const jobs = [...(list.icons ?? []).map((id) => ['icon/' + id, `${base}icons/${id}.png`]), ...(list.buildings ?? []).map((id) => ['building/' + id, `${base}buildings/${id}.png`])];
+  const jobs = [...(list.icons ?? []).map((id) => ['icon/' + id, `${base}icons/${id}.png`]), ...(list.buildings ?? []).map((id) => ['building/' + id, `${base}buildings/${id}.png`]),
+    ...(list.story ?? []).map((id) => ['story/' + id, `${base}story/${id}.png`])];
   await Promise.all(jobs.map(async ([key, src]) => { try { const im = new Image(); im.src = src; await im.decode(); images[key] = im; } catch { /* keep code art */ } }));
 }
 
