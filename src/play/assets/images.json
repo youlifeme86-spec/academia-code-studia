@@ -86,6 +86,7 @@
   ],
   "rooms": [
     "home",
-    "lab"
+    "lab",
+    "home_empty"
   ]
 }
