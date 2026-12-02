@@ -982,7 +982,7 @@ export class World {
     for (const v of this.spotViews) {
       const s = v.spot;
       if (s.id === 'campfire' || (s.id.startsWith('altar') && v.used)) continue;
-      const hgt = s.npc ? 1.9 : s.id === 'house' ? 5.6 : s.id === 'lab' ? 6.2 : s.id === 'cave' ? 3.6 : s.id === 'board' ? 2.4 : s.id === 'save' ? 1.9 : 1.4;
+      const hgt = s.npc ? 1.9 : s.id === 'house' ? 5.6 : s.id === 'lab' ? 6.2 : s.id === 'cave' ? 3.6 : s.id === 'board' ? 2.4 : s.id === 'save' ? 1.9 : s.id === 'nest' ? 3.4 : 1.4;
       let mark = '';
       if (s.npc && this.mode === 'field') { const q = this.questBook.for(s.id); mark = !q ? '! ' : q.state === 2 ? '✓ ' : '… '; }
       label(s.x + 0.5, s.y + hgt, mark + s.label, s.npc ? (mark === '! ' ? '#ffe07a' : '#fffbe6') : '#fff2bf');

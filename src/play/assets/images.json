@@ -75,18 +75,39 @@
     "weapons/gauntlet_iron",
     "weapons/gauntlet_rare",
     "weapons/gauntlet_epic",
-    "weapons/gauntlet_legend"
+    "weapons/gauntlet_legend",
+    "buff_master"
   ],
   "buildings": [
     "house",
     "lab",
     "cave_closed",
     "cave_open",
-    "campfire_strip"
+    "campfire_strip",
+    "blackboard",
+    "pet_nest",
+    "save_town",
+    "save_field",
+    "save_field_on"
   ],
   "rooms": [
     "home",
     "lab",
     "home_empty"
+  ],
+  "ui": [
+    "clock_face",
+    "clock_hand",
+    "emotes/exclaim",
+    "emotes/question",
+    "emotes/think",
+    "emotes/idea",
+    "emotes/sweat",
+    "emotes/heart",
+    "emotes/sparkle",
+    "emotes/swirl"
+  ],
+  "strips": [
+    "sera_kim_teach"
   ]
 }

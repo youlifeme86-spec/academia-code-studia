@@ -125,6 +125,7 @@ export const HATCH_MINUTES = 300;
 
 /** Pets that hatch from cave eggs, by egg tier. sheet = sprite-gen sheet name. */
 export const HATCHED_PETS = Object.freeze({
+  starter: { name: '새싹 펫', sheet: 'word_pet', seconds: 10 },
   rare: { name: '단어 펫', sheet: 'word_pet_v2', seconds: 20 },
   epic: { name: '회화 펫', sheet: 'talk_pet', seconds: 30 },
   legend: { name: '원어민 펫', sheet: 'native_pet', seconds: 45 },
@@ -136,10 +137,13 @@ export const HATCHED_PETS = Object.freeze({
  * @param {number} totalNow total study minutes now
  * @returns {{done:number, need:number, ready:boolean, pct:number}}
  */
-export function hatchProgress(slot, totalNow) {
-  const done = Math.max(0, Math.min(HATCH_MINUTES, totalNow - (slot?.start ?? totalNow)));
-  return { done, need: HATCH_MINUTES, ready: done >= HATCH_MINUTES, pct: Math.round((done / HATCH_MINUTES) * 100) };
+export function hatchProgress(slot, totalNow, need = HATCH_MINUTES) {
+  const done = Math.max(0, Math.min(need, totalNow - (slot?.start ?? totalNow)));
+  return { done, need, ready: done >= need, pct: Math.round((done / need) * 100) };
 }
+
+/** The starter egg every student gets at the nest hatches sooner. */
+export const STARTER_HATCH_MINUTES = 60;
 
 /** Sections of a field run that have a save stone (waystone). */
 export const WAYSTONE_SECTIONS = Object.freeze([3, 5]);
