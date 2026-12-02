@@ -14,5 +14,15 @@
   {"name": "word_pet", "dir": "gen/word_pet_v2", "frameWorld": 1.25},
   {"name": "drone", "dir": "gen/drone_v2", "frameWorld": 1.15},
   {"name": "talk_pet", "dir": "gen/talk_pet", "frameWorld": 1.25},
-  {"name": "native_pet", "dir": "gen/native_pet", "frameWorld": 1.3}
+  {"name": "native_pet", "dir": "gen/native_pet", "frameWorld": 1.3},
+  {"name": "hero_f", "dir": "gen/hero_f", "frameWorld": 1.75},
+  {"name": "hero_wuxia", "dir": "gen/hero_wuxia", "frameWorld": 1.75},
+  {"name": "han_seoyun", "dir": "gen/han_seoyun", "frameWorld": 1.75},
+  {"name": "kang_doyun", "dir": "gen/kang_doyun", "frameWorld": 1.75},
+  {"name": "loki_r07", "dir": "gen/loki_r07", "frameWorld": 1.75},
+  {"name": "yoon_harin", "dir": "gen/yoon_harin", "frameWorld": 1.75},
+  {"name": "baek_soyul", "dir": "gen/baek_soyul", "frameWorld": 1.75},
+  {"name": "ma_dohyun", "dir": "gen/ma_dohyun", "frameWorld": 1.75},
+  {"name": "pico_b12", "dir": "gen/pico_b12", "frameWorld": 1.75},
+  {"name": "fairy_partner", "dir": "gen/fairy_partner", "frameWorld": 1.15}
 ]

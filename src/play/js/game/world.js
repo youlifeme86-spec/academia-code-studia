@@ -805,18 +805,19 @@ export class World {
     // player
     const bob = this.moving && !this.popup ? Math.abs(Math.sin(this.animT * 12)) * 0.08 : 0;
     add(p.y, () => {
-      const hero = sheets.hero_base ?? sheets.player;   // sprite-gen hero wins over the SPUM export when both are loaded
+      const hero = this.app.heroSheet();   // the picked body + hair colour (sprite-gen); SPUM export or code art as fallbacks
+      const gen = !!hero && hero !== sheets.player;   // sprite-gen heroes stand on a shadow and are drawn empty-handed
       if (!hero) this.#sprite(Art.shadowBlob(), p.x, p.y - 0.4);
-      else if (hero === sheets.hero_base) this.#sprite(Art.shadowBlob(), p.x, p.y - 0.45);
+      else if (gen) this.#sprite(Art.shadowBlob(), p.x, p.y - 0.45);
       const frame = this.moving && Math.floor(this.animT * 8) % 2 === 1 ? 1 : 0;
       const blink = this.invuln > 0 && Math.floor(this.animT * 16) % 2 === 0;
       if (hero) {
         // the attack clip plays once from its first frame over the 0.32 s swing; idle/run loop
         const swing = this.slashT > -0.2, pm = hero.meta, a = pm.anims.attack;
         const t = swing ? (0.12 - this.slashT) / 0.32 * (a?.frames ?? 8) / (a?.fps ?? pm.fps) : this.animT;
-        const y = p.y - 0.4 + bob - (hero === sheets.hero_base ? 0.05 : 0);
+        const y = p.y - 0.4 + bob - (gen ? 0.05 : 0);
         this.#sheetSprite(hero, swing ? 'attack' : this.moving ? 'run' : 'idle', p.x, y, this.faceX < 0, blink ? 0.4 : 1, t);
-        if (hero === sheets.hero_base) this.#heldWeapon(p.x, y, swing ? (0.12 - this.slashT) / 0.32 : -1, blink ? 0.4 : 1);
+        if (gen) this.#heldWeapon(p.x, y, swing ? (0.12 - this.slashT) / 0.32 : -1, blink ? 0.4 : 1);
       }
       else this.#sprite(Art.player(frame), p.x, p.y - 0.4 + bob, this.faceX < 0, blink ? 0.4 : 1);
       if (this.slashT > 0) this.#drawSlash();
@@ -828,7 +829,7 @@ export class World {
     const dx = p.x - Math.sign(this.faceX || 1) * 0.9, dy = p.y + 1.3 + Math.sin(this.animT * 3) * 0.15;
     this.drone ??= { x: dx, y: dy };
     this.drone.x += (dx - this.drone.x) * Math.min(1, dt * 6); this.drone.y += (dy - this.drone.y) * Math.min(1, dt * 6);
-    const partner = sheets.drone ?? sheets.word_pet;   // the partner drone; hatched pets come later
+    const partner = this.app.partnerSheet();   // the picked partner (drone or fairy); hatched pets come later
     if (partner) this.#sheetSprite(partner, 'idle', this.drone.x, this.drone.y - 0.55, this.drone.x > p.x, 1, this.animT);
     else this.#sprite(Art.drone(), this.drone.x, this.drone.y);
 

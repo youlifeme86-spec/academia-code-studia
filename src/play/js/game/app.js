@@ -5,7 +5,8 @@ import { SUBJECT_COUNT, subjectName, zeroSubjects } from '../core/subjects.js';
 import * as Ledger from '../core/ledger.js';
 import { newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName, countOf, addMat, canCraft, craft, gearScore, canUnlockNext, formatMinutes, engravingOf, equip } from '../core/gear.js';
 import { playerStats, wornSlotOf } from '../core/stats.js';
-import { sheets, frameUrl } from './sprites.js';
+import { sheets, frameUrl, loadVariant } from './sprites.js';
+import { BODIES, HAIR_COLORS, PARTNERS, newLook, fixLook, bodyOf, partnerOf, heroSheetOf } from '../core/looks.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { perkName } from '../core/perks.js';
 import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, selfNeedsAccept, selfTitle, completeByTimer, canAddSelf } from '../core/dailyQuests.js';
@@ -42,7 +43,7 @@ function freshSave() {
     dungeonBroken: [], lastDay: '', lastWeek: -1, dayOffset: 0, exploreRegion: 1,
     masterLog: [], questState: MASTER_QUESTS.map(() => 0), selfQuests: [], expeditions: 0, inHouse: false, place: 'room',
     attendance: newAttendance(), exams: [], caveCleared: {}, trophies: [], treasures: [], messages: [], resetsToday: 0,
-    title: '', worn: { wing: -1, charm: -1 }, // 칭호 id and worn cave treasures (indexes into treasures)
+    title: '', worn: { wing: -1, charm: -1 }, look: newLook(), // 칭호 id and worn cave treasures (indexes into treasures)
     timer: { state: 'idle', subject: 2, minutes: 60, elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: 0, finishGauge: 0 },
   };
 }
@@ -69,6 +70,7 @@ export class AcademiaApp {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.data.timer.state === 'running') { this.data.timer.away++; this.save(); } });
     this.#showHouse(this.data.inHouse);
     if (this.data.timer.state === 'check') this.#checkPopup();
+    else if (!this.data.look.picked) this.openLooks(true);
     this.last = performance.now();
     const loop = (now) => { this.#frame(now); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
@@ -86,6 +88,7 @@ export class AcademiaApp {
     if (D.ledger.totalBySubject?.length !== SUBJECT_COUNT) D.ledger.totalBySubject = zeroSubjects();
     while (D.questState.length < MASTER_QUESTS.length) D.questState.push(0);
     D.exploreRegion = Math.min(Math.max(1, D.exploreRegion), D.progress.unlockedRegion);
+    D.look = fixLook(D.look);
   }
 
   /** Writes the save to this browser. */
@@ -710,8 +713,65 @@ export class AcademiaApp {
 
   /** The hero picture: the Unity sheet's first idle frame when it is loaded, else the code-drawn one. */
   #heroUrl() {
-    const sh = sheets.hero_base ?? sheets.player;
+    const sh = this.heroSheet();
     return sh ? frameUrl(sh, 'idle', 0) : Art.player(0).img.toDataURL();
+  }
+
+  /**
+   * The sheet to draw the hero with for a look (default: the saved one). A hair colour that is not
+   * loaded yet starts loading and the body's own colours are used until it arrives.
+   */
+  heroSheet(look = this.data.look) {
+    const h = heroSheetOf(look);
+    if (!sheets[h.key] && h.file) loadVariant(h.key, h.base, h.file);
+    return sheets[h.key] ?? sheets[h.base] ?? sheets.hero_base ?? sheets.player ?? null;
+  }
+
+  /** The partner's sheet (drone or fairy), or null to use the code-drawn drone. */
+  partnerSheet(look = this.data.look) { return sheets[partnerOf(look).sheet] ?? sheets.drone ?? sheets.word_pet ?? null; }
+
+  /**
+   * Character select: body, hair colour and partner. first = the one-time screen of a new save
+   * (no close button; 시작하기 saves the look).
+   */
+  openLooks(first = false) {
+    const D = this.data, draft = { ...D.look };
+    const pic = (sh) => (sh ? frameUrl(sh, 'idle', 0) : Art.player(0).img.toDataURL());
+    const draw = () => {
+      const b = bodyOf(draft), p = partnerOf(draft), h = heroSheetOf(draft);
+      if (h.file && !sheets[h.key]) loadVariant(h.key, h.base, h.file).then((sh) => { if (sh && this.ui.open && this.lookDraw === draw) draw(); });
+      const bodies = BODIES.filter((x) => sheets[x.sheet] || x.id === 'hero_m').map((x) => `<button class="lk-body ${x.id === draft.body ? 'on' : ''}" data-act="body" data-v="${x.id}">
+        <img src="${pic(this.heroSheet({ body: x.id, hair: x.id === draft.body ? draft.hair : '' }))}" alt=""><small>${esc(x.name)}</small></button>`).join('');
+      const hairs = b.hair ? `<div class="lk-hair"><button class="sw none ${draft.hair ? '' : 'on'}" data-act="hair" data-v="" title="기본">기본</button>${HAIR_COLORS.map((c) =>
+        `<button class="sw ${draft.hair === c.id ? 'on' : ''}" data-act="hair" data-v="${c.id}" style="--c:${c.hex}" title="${c.name}" aria-label="${c.name}"></button>`).join('')}</div>
+        <small class="dim">${esc(draft.hair ? HAIR_COLORS.find((c) => c.id === draft.hair).name : '기본 색')}</small>`
+        : '<p class="dim small">이 캐릭터는 머리색이 정해져 있어요. 머리색은 신입 (남)·신입 (여)에서 골라요.</p>';
+      const partners = PARTNERS.filter((x) => sheets[x.sheet] || x.id === 'drone').map((x) => `<button class="lk-body ${x.id === draft.partner ? 'on' : ''}" data-act="partner" data-v="${x.id}">
+        <img src="${sheets[x.sheet] ? pic(sheets[x.sheet]) : Art.drone().img.toDataURL()}" alt=""><small>${esc(x.name)}</small></button>`).join('');
+      this.ui.modal(`<h2>${first ? '나의 캐릭터 만들기' : '외형 바꾸기'} <small>나중에 아지트 작업대에서 언제든 바꿀 수 있어요</small></h2>
+        <div class="lk-wrap">
+          <div class="lk-preview"><img class="hero" src="${pic(this.heroSheet(draft))}" alt="미리보기"><img class="pt" src="${sheets[p.sheet] ? pic(sheets[p.sheet]) : Art.drone().img.toDataURL()}" alt="">
+            <b>${esc(b.name)}</b><small>${esc(b.desc)}</small></div>
+          <div class="lk-opts">
+            <h4>캐릭터</h4><div class="lk-grid">${bodies}</div>
+            <h4>머리색</h4>${hairs}
+            <h4>파트너 <small>${esc(p.desc)}</small></h4><div class="lk-grid two">${partners}</div>
+          </div>
+        </div>
+        <div class="row end">${first ? '' : '<button data-act="close">취소</button>'}<button class="primary" data-act="ok">${first ? '이 모습으로 시작하기' : '이 모습으로 바꾸기'}</button></div>`, {
+        body: (el) => { draft.body = el.dataset.v; if (!bodyOf(draft).hair) draft.hair = ''; draw(); },
+        hair: (el) => { draft.hair = el.dataset.v; draw(); },
+        partner: (el) => { draft.partner = el.dataset.v; draw(); },
+        close: () => { this.lookDraw = null; this.ui.closeModal(); },
+        ok: () => {
+          D.look = fixLook({ ...draft, picked: true }); this.save(); this.lookDraw = null; this.ui.closeModal();
+          this.toast(first ? `${bodyOf(D.look).name} 캐릭터로 시작해요. 파트너 ${partnerOf(D.look).name}과 함께해요` : '외형을 바꿨어요');
+          if (this.data.inHouse) this.renderHouse();
+        },
+      }, { wide: true, cls: 'looks' });
+      this.lookDraw = draw;
+    };
+    draw();
   }
 
   /** MMO-style equipment window: gear slots on both sides of the hero, stats below. */
@@ -736,6 +796,7 @@ export class AcademiaApp {
         <div class="eq-hero">
           <div class="eq-title">${tn ? `<img src="${this.#iconUrl('emblem')}" alt="">${esc(tn)}` : '<small>칭호 없음 · 트로피장에서 달아요</small>'}</div>
           <img class="hero" src="${this.#heroUrl()}" alt="내 캐릭터">
+          <button class="chip small" data-act="looks">외형 바꾸기</button>
           <div class="eq-score">장비 점수 <b>${st.base.score.toFixed(2)}</b></div>
         </div>
         <div class="eq-col">${gearSlot(3)}${wornSlot('wing', '날개')}${wornSlot('charm', '보물')}</div>
@@ -805,6 +866,7 @@ export class AcademiaApp {
       dex: (el) => { this.dexTab = +el.dataset.v; r(); },
       info: (el) => this.#infoCard(el.dataset.v),
       eslot: (el) => this.#slotPicker(el.dataset.v),
+      looks: () => this.openLooks(false),
       title: (el) => {
         const a = this.#achs().find((x) => x.id === el.dataset.v);
         if (!a?.done) { this.toast(`아직 잠겨 있어요: ${a?.desc ?? ''}`); return; }

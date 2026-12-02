@@ -46,10 +46,28 @@ export async function loadSheets(base = 'assets/sprites/') {
         : await (await fetch(`${base}${name}.json`, { cache: 'no-cache' })).json();
       const img = new Image(); img.src = gen ? `${base}${e.dir}/sprite-sheet-alpha.png` : `${base}${name}.png`;
       await img.decode();
-      sheets[name] = { img, meta };
+      sheets[name] = { img, meta, dir: gen ? base + e.dir + '/' : '' };
     } catch { /* keep the code-drawn art */ }
   }));
 }
+
+/**
+ * Loads a recoloured copy of a loaded sprite-gen sheet (same layout, e.g. hair/red.png) as sheets[key].
+ * Resolves to the sheet, or to null when the base sheet or the file is missing.
+ * @param {string} key name to store it under
+ * @param {string} baseName the already loaded sheet it copies
+ * @param {string} file PNG path relative to the base sheet's folder
+ */
+export function loadVariant(key, baseName, file) {
+  if (sheets[key]) return Promise.resolve(sheets[key]);
+  const b = sheets[baseName];
+  if (!b?.dir) return Promise.resolve(null);
+  return (pending[key] ??= (async () => {
+    try { const img = new Image(); img.src = b.dir + file; await img.decode(); return (sheets[key] = { img, meta: b.meta, dir: b.dir }); }
+    catch { return null; } finally { delete pending[key]; }
+  })());
+}
+const pending = {};
 
 /**
  * Source rectangle of an animation frame: [sx, sy, sw, sh], or null when the sheet or animation is missing.
