@@ -258,6 +258,34 @@ export class World {
     return best;
   }
 
+  /** Tiles from the player to a town spot (Infinity when that spot is not on this map). */
+  spotDistance(id) {
+    const v = this.spotViews.find((x) => x.spot.id === id);
+    return v ? this.player.dist(v.spot.x + 0.5, v.spot.y + 0.5) : Infinity;
+  }
+
+  /** Tutorial way-finding: a bouncing marker over the target and an arrow beside the player pointing to it. */
+  #drawGuide() {
+    const id = this.guideTarget, v = id && this.mode === 'town' && this.spotViews.find((x) => x.spot.id === id);
+    if (!v) return;
+    const ctx = this.ctx, s = v.spot, p = this.player, t = this.animT;
+    const hgt = s.id === 'house' ? 5.6 : s.id === 'lab' ? 6.2 : s.id === 'nest' ? 3.4 : 1.4;
+    // marker: a yellow down-pointing triangle bobbing above the place's name
+    const [mx, my0] = this.#toScreen(s.x + 0.5, s.y + hgt + 1.0), my = my0 + Math.sin(t * 5) * this.ts * 0.15, k = Math.max(10, this.ts * 0.42);
+    ctx.save();
+    ctx.fillStyle = '#ffd84a'; ctx.strokeStyle = 'rgba(20,16,0,0.85)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(mx - k, my - k); ctx.lineTo(mx + k, my - k); ctx.lineTo(mx, my + k * 0.6); ctx.closePath(); ctx.stroke(); ctx.fill();
+    // arrow around the player (hidden once close)
+    const dx = s.x + 0.5 - p.x, dy = s.y + 0.5 - p.y, d = Math.hypot(dx, dy);
+    if (d > 2.5) {
+      const a = Math.atan2(-dy, dx), [px, py] = this.#toScreen(p.x, p.y + 0.5), r = this.ts * (1.6 + 0.15 * Math.sin(t * 6)), L = Math.max(22, this.ts * 0.85);
+      ctx.translate(px + Math.cos(a) * r, py + Math.sin(a) * r); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(L * 0.6, 0); ctx.lineTo(-L * 0.4, -L * 0.45); ctx.lineTo(-L * 0.15, 0); ctx.lineTo(-L * 0.4, L * 0.45); ctx.closePath();
+      ctx.stroke(); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   /** Label for the action button: 공격, 말하기, 들어가기, ... ('' when nothing to do). */
   actionLabel() {
     const v = this.#nearestSpot(1.6);
@@ -1009,6 +1037,7 @@ export class World {
         this.#bar(s.b.x, s.b.y + h, s.hp / s.maxHp, '#ff4d4d');
       }
     }
+    this.#drawGuide();
     for (let i = this.floaters.length - 1; i >= 0; i--) {
       const fl = this.floaters[i];
       if (!this.popup) { fl.t -= dt; fl.y += dt * 0.8; }
