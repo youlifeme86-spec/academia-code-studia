@@ -434,3 +434,10 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 .lk-closet .cl.on { border-color: #ffd24a; background: #3d3320; }
 .lk-closet .cl.lock { opacity: 0.55; } .lk-closet .cl.lock b { font-size: 1.4rem; height: 2.4rem; line-height: 2.4rem; color: #c9b88a; }
 @media (max-width: 40rem) { .lk-closet { grid-template-columns: repeat(3, 1fr); } }
+
+/* 로그인 (teacher server on) */
+.card.login { max-width: 26rem; }
+.login-form { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.6rem 0; }
+.login-form label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; color: #cfd8d3; }
+.login-form input { font-size: 1rem; padding: 0.55rem 0.7rem; border-radius: 0.5rem; border: 1px solid #4a5a52; background: #1c2421; color: #fff; }
+.card.login .warn { color: #ffd24a; }

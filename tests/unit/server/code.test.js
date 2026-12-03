@@ -134,3 +134,15 @@ describe('apps-script server: teacher actions', () => {
     expect(S.call({ action: 'report', p: code }).ok).toBe(false);
   });
 });
+
+describe('apps-script server: pull with save', () => {
+  it('pull can bring the save back for another device and keeps topic and note on records', () => {
+    const { S, pw, admin } = installed();
+    const tok = S.call({ action: 'login', id: 'test01', pw }).token;
+    expect(S.call({ action: 'pull', token: tok, withSave: true }).save).toBeNull();
+    S.call({ action: 'push', token: tok, save: '{"a":1}', records: [{ rid: 'r', subject: 0, minutes: 30, done: true, topic: '비문학', note: '요약 한 줄' }] });
+    expect(S.call({ action: 'pull', token: tok, withSave: true })).toMatchObject({ save: '{"a":1}', saveUpdated: expect.any(String) });
+    expect(S.sheets['공부기록'].rows[1].slice(-2)).toEqual(['비문학', '요약 한 줄']);
+    expect(admin()).toBeTruthy();
+  });
+});

@@ -26,7 +26,7 @@ var SCHEMA = {
   '계정': [['id', 's'], ['cname', 's'], ['school', 's'], ['grade', 'n'], ['group', 's'], ['goal', 'n'], ['consent', 's'], ['created', 's'],
     ['active', 'b'], ['lastLogin', 's'], ['lastFinish', 's'], ['title', 's'], ['region', 'n'], ['parentCode', 's'], ['salt', 's'], ['hash', 's'], ['token', 's']],
   '저장': [['id', 's'], ['updated', 's'], ['save1', 's'], ['save2', 's'], ['save3', 's'], ['save4', 's']],
-  '공부기록': [['time', 's'], ['id', 's'], ['date', 's'], ['subject', 'n'], ['minutes', 'n'], ['done', 'b'], ['unsure', 'b'], ['rid', 's']],
+  '공부기록': [['time', 's'], ['id', 's'], ['date', 's'], ['subject', 'n'], ['minutes', 'n'], ['done', 'b'], ['unsure', 'b'], ['rid', 's'], ['topic', 's'], ['note', 's']],
   '숙제': [['no', 'n'], ['to', 's'], ['days', 'j'], ['subject', 'n'], ['how', 's'], ['kind', 'n'], ['amount', 'n'], ['label', 's']],
   '인증요청': [['no', 'n'], ['id', 's'], ['quest', 's'], ['kind', 's'], ['at', 's'], ['state', 's'], ['decided', 's'], ['qid', 's'], ['day', 's']],
   '성적': [['no', 'n'], ['id', 's'], ['exam', 's'], ['ko', 'n'], ['en', 'n'], ['ma', 'n'], ['extra', 'j'], ['certified', 's'], ['caveUntil', 's']],
@@ -137,7 +137,11 @@ function handle_(req) {
   var me = studentByToken_(req.token);
   if (!me) return { ok: false, error: '다시 로그인해 주세요', relogin: true };
   if (!me.active) return { ok: false, error: '계정이 잠시 멈춰 있어요. 선생님께 물어봐 주세요.', relogin: true };
-  if (a === 'pull') return { ok: true, profile: profile_(me), inbox: inbox_(me) };
+  if (a === 'pull') {
+    var out = { ok: true, profile: profile_(me), inbox: inbox_(me) };
+    if (req.withSave) { var sv = saveRow_(me.id); out.save = sv ? sv.text : null; out.saveUpdated = sv ? sv.updated : ''; }
+    return out;
+  }
   if (a === 'push') return withLock_(function () { return studentPush_(me, req); });
   if (a === 'proof') return withLock_(function () { return studentProof_(me, req); });
   if (a === 'error.me') { logError_({ id: me.id, ver: req.ver, page: req.page, msg: req.msg }); return { ok: true }; }
@@ -247,7 +251,7 @@ function studentPush_(me, req) {
       var t = r.time ? new Date(r.time) : new Date();
       if (isNaN(t.getTime())) t = new Date();
       appendRow_('공부기록', { time: t.toISOString(), id: me.id, date: dayKey_(t), subject: clampInt_(r.subject, 0, 5), minutes: clampInt_(r.minutes, 0, 300),
-        done: !!r.done, unsure: !!r.unsure, rid: rid });
+        done: !!r.done, unsure: !!r.unsure, rid: rid, topic: String(r.topic || '').slice(0, 30), note: String(r.note || '').slice(0, 80) });
       if (r.done && (!me.lastFinish || t.toISOString() > me.lastFinish)) me.lastFinish = t.toISOString();
     });
   }
@@ -270,12 +274,13 @@ function studentProof_(me, req) {
   return { ok: true, no: no, state: '대기' };
 }
 
-function readSave_(id) {
+function saveRow_(id) {
   var r = readRows_('저장').filter(function (x) { return x.id === id; })[0];
   if (!r) return null;
   var s = ''; for (var i = 1; i <= CHUNKS; i++) s += r['save' + i] || '';
-  return s || null;
+  return s ? { text: s, updated: r.updated } : null;
 }
+function readSave_(id) { var r = saveRow_(id); return r ? r.text : null; }
 
 function writeSave_(id, text) {
   if (text.length > CHUNK * CHUNKS) throw new Error('저장이 너무 커요 (' + text.length + '자)');

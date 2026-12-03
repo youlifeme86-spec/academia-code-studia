@@ -8,6 +8,8 @@ import { playerStats, wornSlotOf } from '../core/stats.js';
 import { WEAPON_TYPES, NEW_TYPES, weaponTypeOf, weaponType } from '../core/weapons.js';
 import { sheets, frameUrl, loadVariant, images } from './sprites.js';
 import { BODIES, HAIR_COLORS, PARTNERS, newLook, fixLook, bodyOf, partnerOf, heroSheetOf, hairShows } from '../core/looks.js';
+import { ONLINE, api, loadSession, saveSession, reportError } from './net.js';
+import { pickSave, makeRecord, summaryOf } from '../core/sync.js';
 import { CLOTH_SLOTS, closetOf, clothesFor, isUnlocked, worn, clothesBonus, nextUnlock } from '../core/outfits.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { perkName } from '../core/perks.js';
@@ -66,6 +68,7 @@ function freshSave() {
     attendance: newAttendance(), exams: [], caveCleared: {}, trophies: [], treasures: [], messages: [], resetsToday: 0,
     weekMin: 0, classGroup: '국영수', masterBuff: null, nest: {}, pets: {}, npcs: {}, starterEgg: false, activePet: '', party: true,   // 12/2: blackboard, buff, nest, AI party
     title: '', worn: { wing: -1, charm: -1 }, look: newLook(), // 칭호 id and worn cave treasures (indexes into treasures)
+    owner: '', savedAt: 0, outbox: [], profile: null, inbox: null,   // server sync (core/sync.js): whose save, study records not sent yet, what the teacher sent
     timer: { state: 'idle', subject: 2, minutes: 60, topic: '', elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: 0, finishGauge: 0, restLeft: 0 },
   };
 }
@@ -82,6 +85,7 @@ export class AcademiaApp {
     /** Test tools (gauge +100, next day, ...) only with ?test=1 in the link, so students do not see them. */
     this.showTools = new URLSearchParams(location.search).has('test');
     this.tab = 0; this.labTab = 0; this.caveKind = 'rare'; this.friendTo = 0; this.goalDraft = 90; this.selfSubject = 2; this.selfKind = 0; this.selfHow = 'timer'; this.selfMin = 30; this.selfOpen = false; this.goalEdit = false;
+    this.session = ONLINE ? loadSession() : null;
     this.#load();
     this.#rollDays();
     this.world = new World(this, els.canvas, els.hud);
@@ -97,10 +101,21 @@ export class AcademiaApp {
       label();
     }
     els.toolsBtn.addEventListener('click', () => this.#openTools());
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.data.timer.state === 'running') { this.data.timer.away++; this.save(); } });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      if (this.data.timer.state === 'running') { this.data.timer.away++; this.save(); }
+      this.sync({ leaving: true });   // phone going to the background: send what is waiting
+    });
     this.#showHouse(this.data.inHouse);
-    if (this.data.timer.state === 'check') this.#checkPopup();
+    if (ONLINE) {
+      window.addEventListener('error', (e) => reportError('game', `${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`));
+      window.addEventListener('unhandledrejection', (e) => reportError('game', String(e.reason?.message ?? e.reason)));
+      setInterval(() => { if (this.dirty) this.sync(); }, 120000);
+    }
+    if (ONLINE && !this.session) this.openLogin();
+    else if (this.data.timer.state === 'check') this.#checkPopup();
     else if (!this.data.look.picked) this.openLooks(true);
+    if (ONLINE && this.session) this.#startSync();
     this.last = performance.now();
     const loop = (now) => { this.#frame(now); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
@@ -111,6 +126,7 @@ export class AcademiaApp {
   #load() {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { d = null; }
+    if (ONLINE && d && d.owner !== this.session?.id) d = null;   // another student's (or a pre-login) save on this phone is not played
     const f = freshSave();
     this.data = d ? { ...f, ...d, ledger: { ...f.ledger, ...d.ledger }, loadout: { ...f.loadout, ...d.loadout }, progress: { ...f.progress, ...d.progress }, timer: { ...f.timer, ...d.timer } } : f;
     const D = this.data;
@@ -119,10 +135,93 @@ export class AcademiaApp {
     while (D.questState.length < MASTER_QUESTS.length) D.questState.push(0);
     D.exploreRegion = Math.min(Math.max(1, D.exploreRegion), D.progress.unlockedRegion);
     D.look = fixLook(D.look);
+    if (!Array.isArray(D.outbox)) D.outbox = [];
+    if (ONLINE && this.session) D.owner = this.session.id;
   }
 
-  /** Writes the save to this browser. */
-  save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch { /* storage full or blocked */ } }
+  /** Writes the save to this browser (and marks it for the next server sync). */
+  save() { this.data.savedAt = Date.now(); this.dirty = true; this.#store(); }
+  #store() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch { /* storage full or blocked */ } }
+
+  // ---------- teacher server (game/net.js, core/sync.js) ----------
+
+  /** Login card: student id + password from the teacher. Shown before anything else when the server is on. */
+  openLogin(why = '') {
+    const draw = (msg) => this.ui.modal(`<h2>아카데미아 입장 <small>선생님이 준 아이디와 비밀번호로 들어와</small></h2>
+      ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
+      <form id="login-form" class="login-form" autocomplete="on">
+        <label>아이디<input id="lg-id" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" value="${esc(this.loginId ?? '')}"></label>
+        <label>비밀번호<input id="lg-pw" name="password" type="password" autocomplete="current-password" maxlength="40"></label>
+        <button class="primary" data-act="go">들어가기</button>
+      </form>
+      <p class="dim small">비밀번호를 잊었으면 선생님께 새 비밀번호를 받아 줘. 기록은 선생님 서버에 저장돼서 다른 폰에서도 이어서 할 수 있어.</p>`, {
+      go: async () => {
+        const id = document.getElementById('lg-id').value.trim().toLowerCase(), pw = document.getElementById('lg-pw').value;
+        this.loginId = id;
+        if (!id || !pw) { draw('아이디와 비밀번호를 둘 다 넣어 줘'); return; }
+        draw('들어가는 중…');
+        const r = await api('login', { id, pw });
+        if (!r.ok) { draw(r.error || '들어가지 못했어'); return; }
+        saveSession({ token: r.token, id: r.profile.id, cname: r.profile.cname });
+        let local = null; try { local = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { local = null; }
+        const pick = pickSave(local, r.save, r.profile.id);
+        const data = pick.data ?? { ...freshSave(), owner: r.profile.id };
+        data.owner = r.profile.id; data.profile = r.profile; data.inbox = r.inbox;
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* blocked */ }
+        location.reload();   // start clean with this student's save
+      },
+    }, { cls: 'login' });
+    draw(why);
+    setTimeout(() => document.getElementById('login-form')?.addEventListener('submit', (e) => { e.preventDefault(); this.ui.actions.go?.(); }), 0);
+  }
+
+  /** Logs out on this phone: sends what is waiting, then forgets the session (the save stays on the server). */
+  async logout() {
+    await this.sync();
+    if (this.data.outbox.length) { this.toast('아직 못 보낸 기록이 있어. 인터넷 연결 후 다시 해 줘'); return; }
+    saveSession(null);
+    try { localStorage.removeItem(SAVE_KEY); } catch { /* blocked */ }
+    location.reload();
+  }
+
+  /** At start with a session: fetch the server's copy; a newer save from another device replaces this one. */
+  async #startSync() {
+    const r = await api('pull', { token: this.session.token, withSave: true });
+    if (!r.ok) { if (r.relogin) this.#relogin(r.error); return; }
+    const D = this.data; D.profile = r.profile; D.inbox = r.inbox; this.#store();
+    const pick = pickSave(D, r.save, this.session.id);
+    const busy = D.timer.state === 'running' || D.timer.state === 'paused' || D.timer.state === 'check';
+    if (pick.use === 'server' && !busy) {
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...pick.data, profile: r.profile, inbox: r.inbox, outbox: D.outbox })); } catch { /* blocked */ }
+      this.toast('다른 기기에서 한 기록을 불러왔어'); setTimeout(() => location.reload(), 900); return;
+    }
+    if (pick.use !== 'server' || D.outbox.length) this.sync();
+  }
+
+  #relogin(msg) { saveSession(null); this.session = null; this.openLogin(msg || '다시 로그인해 줘'); }
+
+  /**
+   * Sends the save, the waiting study records and the summary. Safe to call often: one request at a time,
+   * records stay in the outbox until the server has them.
+   */
+  async sync({ leaving = false } = {}) {
+    if (!ONLINE || !this.session || this.syncing) return;
+    const D = this.data, sent = D.outbox.slice(0, 50), save = JSON.stringify(D);
+    this.syncing = true; this.dirty = false;
+    const r = await api('push', { token: this.session.token, save, records: sent, summary: summaryOf(D) }, { keepalive: leaving && save.length < 60000 });
+    this.syncing = false;
+    if (!r.ok) { this.dirty = true; if (r.relogin) this.#relogin(r.error); return; }
+    const done = new Set(sent.map((x) => x.rid));
+    D.outbox = D.outbox.filter((x) => !done.has(x.rid)); D.inbox = r.inbox; this.#store();
+  }
+
+  /** Queues one timer run for the teacher's 공부기록 tab and sends it. */
+  #record(done, note = '') {
+    if (!ONLINE) return;
+    this.data.outbox.push(makeRecord(this.data.timer, { done, note }));
+    this.data.outbox = this.data.outbox.slice(-200);
+    this.save(); this.sync();
+  }
 
   /** Today's date (local), shifted by the test tool's day offset. */
   today() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + this.data.dayOffset); return d; }
@@ -221,6 +320,7 @@ export class AcademiaApp {
     const t = this.data.timer;
     this.#log(`${subjectName(t.subject)} ${t.minutes}분 타이머 리셋 (${Math.floor(t.elapsed / 60)}분에서 멈춤, 인정 0분)`);
     t.state = 'idle'; this.audio.stop(); this.ui.closeModal(); this.data.resetsToday++;
+    this.#record(false);
     this.toast(why); this.save(); this.renderHouse();
   }
 
@@ -255,6 +355,7 @@ export class AcademiaApp {
     const D = this.data, t = D.timer, before = D.ledger.gauge, s = summary.trim();
     if (s) Ledger.addSummary(D.ledger, this.balance);
     this.#log(`${subjectName(t.subject)}${t.topic ? ' · ' + t.topic : ''} ${t.minutes}분 완주 · 이해도 ${UNDERSTAND[t.understanding ?? 1]}${s ? ' · 요약: ' + s : ''} · 멈춤 ${t.pauses}회 · 자리 비움 ${t.away}회`);
+    this.#record(true, s);
     t.state = 'idle'; this.summaryDraft = ''; this.restOffer = true;
     const extra = D.ledger.gauge - before;
     this.ui.closeModal();
@@ -286,7 +387,7 @@ export class AcademiaApp {
   enterFocus() { this.data.inHouse = true; this.data.place = 'fire'; this.save(); this.#showHouse(true); }
   #leaveHouse() {
     const fromFire = this.data.place === 'fire';
-    this.data.inHouse = false; this.save(); this.world.enterTown(fromFire ? 'campfire' : 'house'); this.#showHouse(false);
+    this.data.inHouse = false; this.save(); this.world.enterTown(fromFire ? 'campfire' : 'house'); this.#showHouse(false); this.sync();
   }
 
   /** The east road start circle: pays the gauge and starts a field run. */
@@ -309,7 +410,7 @@ export class AcademiaApp {
     for (const [id, n] of loot) addMat(D.loadout, id, n);
     if (defeated?.cave) { this.#caveCleared(defeated.cave); this.save(); return; }
     if (defeated) { if (defeated.weekly) onWeeklyBossDefeated(D.progress, this.week()); else onRegionBossDefeated(D.progress); }
-    this.save();
+    this.save(); this.sync();
   }
 
   /** What 차이안 says in town: today's state and the next thing to do. */
@@ -1208,7 +1309,8 @@ export class AcademiaApp {
   #logTab() {
     const log = this.data.masterLog.map((s) => `<li>${esc(s)}</li>`).join('');
     return `<div class="row"><button class="chip" data-act="story">▶ 오프닝 스토리 다시 보기</button></div>
-      <h3>마스터에게 보낸 기록 <small class="info">나중에는 이 내용이 선생님 화면(구글 시트)으로 가요</small></h3>
+      ${ONLINE && this.session ? `<p class="dim small">로그인: <b>${esc(this.data.profile?.cname ?? this.session.cname)}</b> (${esc(this.session.id)}) · 못 보낸 기록 ${this.data.outbox.length}개 <button class="chip" data-act="logout">로그아웃</button></p>` : ''}
+      <h3>마스터에게 보낸 기록 <small class="info">${ONLINE ? '타이머 기록은 선생님 화면(구글 시트)으로 가요' : '서버를 연결하면 이 내용이 선생님 화면(구글 시트)으로 가요'}</small></h3>
       ${log ? `<ul class="plain">${log}</ul>` : '<p class="dim">아직 보낸 기록이 없어요.</p>'}`;
   }
 
@@ -1219,6 +1321,7 @@ export class AcademiaApp {
       const g = Ledger.addQuest(L, b, questGauge(q, b)); this.#log(`${label} 확정: ${q.title}`); this.toast(`${label} 완료! 게이지 +${g}`); return 2;
     };
     return {
+      logout: () => this.logout(),
       leave: () => {
         if (t.state === 'rest') { t.state = 'idle'; t.restLeft = 0; this.#leaveHouse(); }
         else if (D.place === 'fire' && (t.state === 'running' || t.state === 'paused')) this.#confirmPopup(true);
