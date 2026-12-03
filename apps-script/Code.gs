@@ -468,16 +468,29 @@ function sheet_(name) {
 }
 
 function decode_(type, v) {
+  if (Object.prototype.toString.call(v) === '[object Date]') v = dateText_(v);   // 시트가 날짜로 바꿔 둔 칸(예전 줄)도 글자로 되돌려 읽어요
   v = v === null || v === undefined ? '' : String(v);
   if (type === 'n') return v === '' ? 0 : Number(v);
   if (type === 'b') return v === 'true' || v === 'TRUE' || v === '1';
   if (type === 'j') { try { return v ? JSON.parse(v) : null; } catch (e) { return null; } }
   return v;
 }
+/**
+ * 칸에 넣을 글자. 앞에 ' 를 붙이면 구글 시트가 날짜·숫자·TRUE로 바꾸지 않고 글자 그대로 둬요
+ * (' 는 화면과 읽기 결과에는 안 보여요).
+ */
 function encode_(type, v) {
-  if (type === 'j') return JSON.stringify(v === undefined ? null : v);
-  if (type === 'b') return v ? 'true' : 'false';
-  return v === null || v === undefined ? '' : String(v);
+  var t;
+  if (type === 'j') t = JSON.stringify(v === undefined ? null : v);
+  else if (type === 'b') t = v ? 'true' : 'false';
+  else t = v === null || v === undefined ? '' : String(v);
+  return t === '' ? '' : "'" + t;
+}
+
+/** 날짜로 바뀐 칸: 자정이면 yyyy-MM-dd, 아니면 ISO 시각. */
+function dateText_(d) {
+  var hm = Utilities.formatDate(d, TZ, 'HH:mm:ss');
+  return hm === '00:00:00' ? dayKey_(d) : d.toISOString();
 }
 
 /** 탭 전체를 [{칸이름: 값, _row: 줄 번호}]로 읽어요. */

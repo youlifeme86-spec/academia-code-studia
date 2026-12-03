@@ -156,3 +156,14 @@ describe('apps-script server: redo after 반려', () => {
     expect(S.call(q)).toMatchObject({ no: 2, state: '대기' });
   });
 });
+
+describe('apps-script server: sheets that turn text into dates', () => {
+  it('keeps dates as text, and still reads rows the sheet already turned into dates', () => {
+    const { S, admin } = installed();
+    const st = S.call({ action: 'admin.load', token: admin() }).data.students[0];
+    expect(st).toMatchObject({ created: '2026-12-03', consent: '2026-12-03', active: true, goal: 60 });
+    const row = S.sheets['계정'].rows[1];
+    row[6] = new Date('2026-11-20T00:00:00+09:00'); row[8] = true; row[5] = 90;   // as an old row stored without '
+    expect(S.call({ action: 'admin.load', token: admin() }).data.students[0]).toMatchObject({ consent: '2026-11-20', active: true, goal: 90 });
+  });
+});
