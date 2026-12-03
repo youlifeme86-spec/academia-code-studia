@@ -4,6 +4,11 @@ import { studentStatus, dayKey, weekKeys, daysAway, streak, patrolOrder, STATUS_
 import { kakaoText, entryNote } from './kakao.js';
 import { makeMock, SUBJECTS } from './mock.js';
 import { CONFIG } from './config.js';
+import { api, SERVER } from './api.js';
+
+const TOKEN_KEY = 'academia_admin_token';
+/** Empty state shown while the server data loads. */
+const emptyData = () => ({ students: [], pending: [], homework: [], scores: [], notices: [], stamps: {}, errors: [], rules: {} });
 
 const KEY = 'academia_admin_preview_v1';
 const TABS = [['home', '현황'], ['patrol', '오늘의 순찰'], ['homework', '숙제 의뢰'], ['approve', '인증 요청'], ['scores', '시험 점수'],
@@ -38,21 +43,121 @@ class AdminApp {
     this.tab = 'home';
     this.now = new Date();
     this.signedIn = false;
-    this.data = this.#load();
+    this.data = SERVER ? emptyData() : this.#load();
+    this.token = '';
     this.notes = {};      // patrol one-line drafts per student
     this.flash = null;    // a box shown once after an action (new password, entry note)
     root.addEventListener('click', (e) => this.#click(e));
     root.addEventListener('submit', (e) => { e.preventDefault(); this.#submit(e.target); });
-    root.addEventListener('change', (e) => { const id = e.target.dataset.group; const st = id && this.data.students.find((x) => x.id === id); if (st) { st.group = e.target.value; this.#save(); this.toast(`${st.cname} → ${st.group} 반`); } });
+    root.addEventListener('change', (e) => {
+      const id = e.target.dataset.group; const st = id && this.data.students.find((x) => x.id === id); if (!st) return;
+      if (SERVER) { this.#op('group', { sid: id, group: e.target.value }, `${st.cname} → ${e.target.value} 반`); return; }
+      st.group = e.target.value; this.#save(); this.toast(`${st.cname} → ${st.group} 반`);
+    });
     root.addEventListener('input', (e) => { if (e.target.dataset.note) this.notes[e.target.dataset.note] = e.target.value; });
     this.render();
+    if (SERVER) this.#resume();
+  }
+
+  /** Server mode: a teacher token kept for this browser tab logs straight back in after a reload. */
+  async #resume() {
+    let t = ''; try { t = sessionStorage.getItem(TOKEN_KEY) || ''; } catch { /* private mode */ }
+    if (!t) return;
+    this.token = t; this.signedIn = true; this.loading = true; this.render();
+    await this.#op('load', {});
+  }
+
+  /**
+   * Server mode: one teacher action = one request. The answer carries the whole fresh state, which replaces
+   * this.data; then `after(result)` runs and `msg` is shown.
+   */
+  async #op(action, body, msg, after) {
+    if (this.busy) { this.toast('앞의 일을 처리하고 있어요'); return; }
+    this.busy = true; if (action !== 'load') this.toast('저장하는 중…');
+    const r = await api('admin.' + action, { ...body, token: this.token });
+    this.busy = false; this.loading = false;
+    if (!r.ok) {
+      if (r.relogin) { this.signedIn = false; this.token = ''; try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ } }
+      this.render(); this.toast(r.error || '실패했어요'); return;
+    }
+    this.data = r.data; this.now = new Date();
+    if (after) after(r.result);
+    this.render(); if (msg) this.toast(msg);
+  }
+
+  async #serverLogin(id, pw) {
+    this.toast('들어가는 중…');
+    const r = await api('adminLogin', { id, pw });
+    if (!r.ok) { this.toast(r.error || '로그인하지 못했어요'); return; }
+    this.token = r.token; try { sessionStorage.setItem(TOKEN_KEY, r.token); } catch { /* ignore */ }
+    this.data = r.data; this.now = new Date(); this.signedIn = true; this.render(); this.toast('들어왔어요');
+  }
+
+  /** Server mode versions of the buttons that change data. Returns true when handled. */
+  #serverClick(act, v, id, s, b) {
+    switch (act) {
+      case 'refresh': this.#op('load', {}, '새로 고쳤어요'); return true;
+      case 'logout': this.signedIn = false; this.token = ''; try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ } this.render(); return true;
+      case 'stamp': this.#op('stamp', { sid: id, k: v, msg: (this.notes[id] ?? '').trim() }, `${s.cname}에게 보냈어요`); return true;
+      case 'hwdel': this.#op('hwDel', { no: +v }, '숙제를 지웠어요'); return true;
+      case 'accept': case 'reject': {
+        const p = this.data.pending.find((x) => x.no === +v);
+        this.#op('decide', { no: +v, ok: act === 'accept' }, p ? `${this.cname(p.id)} · ${p.quest} ${act === 'accept' ? '수락' : '반려'}했어요` : ''); return true;
+      }
+      case 'certify': { const x = this.data.scores.find((y) => y.no === +v); this.#op('certify', { no: +v }, x ? `${this.cname(x.id)}의 시험의 동굴이 열렸어요` : ''); return true; }
+      case 'scoredel': this.#op('scoreDel', { no: +v }); return true;
+      case 'noticedel': this.#op('noticeDel', { no: +v }); return true;
+      case 'renamesave': {
+        const n = (this.root.querySelector('#rename-input')?.value || '').trim().slice(0, 8);
+        this.renaming = null; if (n) this.#op('rename', { sid: id, cname: n }, '이름을 바꿨어요'); else this.render(); return true;
+      }
+      case 'newpw': this.#op('newpw', { sid: id }, '', (r) => { this.flash = { title: `${s.cname} 새 비밀번호 (예전 로그인은 끊겨요)`, text: entryNote({ id: s.id, pw: r.pw, cname: s.cname, link: this.link() }) }; }); return true;
+      case 'plink': this.#op('plink', { sid: id }, '', () => { const t = this.byId(id); this.flash = { title: `${t.cname} 보호자 링크 (새로 만들었어요. 예전 링크는 막혀요)`, text: this.plink(t) }; }); return true;
+      case 'toggle': this.#op('toggle', { sid: id }, s.active ? '멈췄어요' : '다시 사용해요'); return true;
+      case 'del': if (!b.dataset.sure) return false; this.#op('del', { sid: id }, '삭제했어요'); return true;
+      case 'errclear': this.#op('errClear', {}, '지웠어요'); return true;
+      default: return false;
+    }
+  }
+
+  /** Server mode versions of the forms. Returns true when handled. */
+  #serverSubmit(form, g, fd) {
+    const created = (rows) => {
+      const ok = rows.filter((r) => !r.error), bad = rows.filter((r) => r.error);
+      this.flash = { title: `${ok.length}명 만들었어요${bad.length ? ` · ${bad.length}명 실패` : ''} · 입장 안내`,
+        text: [...ok.map((r) => entryNote({ ...r, link: this.link() })), ...bad.map((r) => `${r.id} → ${r.error}`)].join('\n\n') };
+    };
+    switch (form) {
+      case 'login': this.#serverLogin(g('id'), g('pw')); return true;
+      case 'homework': {
+        const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => fd.get('d' + d));
+        if (!days.length) { this.toast('요일을 하나 이상 골라 주세요'); return true; }
+        this.#op('hwAdd', { hw: { to: g('to'), days, subject: +g('subject'), ...howOf(g('how')), amount: g('how') === 'timer' ? +g('amount') : 0, label: g('label') } }, '숙제를 냈어요'); return true;
+      }
+      case 'score': {
+        const extra = {}; for (const n of ['사회', '과학', '한국사']) if (g('x_' + n)) extra[n] = +g('x_' + n);
+        this.#op('scoreAdd', { score: { id: g('id'), exam: g('exam'), ko: +g('ko'), en: +g('en'), ma: +g('ma'), extra } }, '저장했어요. [인증]을 누르면 동굴이 열려요'); return true;
+      }
+      case 'notice': this.#op('noticeAdd', { notice: { kind: g('kind'), to: g('to'), text: g('text') } }, '올렸어요'); return true;
+      case 'create':
+        this.#op('create', { students: [{ id: g('id'), cname: g('cname'), school: g('school'), grade: +g('grade'), group: g('group'), goal: +g('goal'), consent: g('consent'), pw: g('pw') }] }, '',
+          (rows) => { if (rows[0]?.error) this.toast(rows[0].error); else created(rows); }); return true;
+      case 'bulk': {
+        const list = g('lines').split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
+          const [id, cname, school, grade, consent] = line.split(/\s*,\s*/);
+          return { id, cname, school: school === '중' ? '중' : '고', grade: +grade || 1, goal: 60, consent };
+        });
+        this.#op('create', { students: list }, '', created); return true;
+      }
+      default: return false;
+    }
   }
 
   #load() {
     try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d?.students) return d; } catch { /* private mode */ }
     return makeMock(this.now);
   }
-  #save() { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* ignore */ } }
+  #save() { if (SERVER) return; try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* ignore */ } }
   #reset() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } this.data = makeMock(this.now); this.notes = {}; this.flash = null; this.render(); this.toast('예시 데이터를 처음으로 되돌렸어요'); }
 
   toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => t.classList.remove('on'), 1800); }
@@ -78,6 +183,7 @@ class AdminApp {
 
   render() {
     if (!this.signedIn) { this.root.innerHTML = this.#login(); return; }
+    if (this.loading) { this.root.innerHTML = '<div class="card"><h2>불러오는 중…</h2><p class="small muted">구글 시트에서 학생 기록을 가져오고 있어요.</p></div>'; return; }
     const c = this.counts();
     const badge = { approve: c.pending, patrol: c.patrol, errors: c.errors, scores: c.scores };
     const body = { home: () => this.#home(c), patrol: () => this.#patrol(), homework: () => this.#homework(), approve: () => this.#approve(), scores: () => this.#scores(),
@@ -255,6 +361,7 @@ class AdminApp {
     const act = b.dataset.act, v = b.dataset.v, id = b.dataset.id, D = this.data;
     const s = id ? this.byId(id) : null;
     const done = (msg) => { this.#save(); this.render(); if (msg) this.toast(msg); };
+    if (SERVER && this.#serverClick(act, v, id, s, b)) return;
     switch (act) {
       case 'tab': this.tab = v; this.flash = null; this.render(); window.scrollTo(0, 0); break;
       case 'refresh': this.now = new Date(); this.render(); this.toast('새로 고쳤어요'); break;
@@ -299,6 +406,7 @@ class AdminApp {
 
   #submit(f) {
     const D = this.data, fd = new FormData(f), g = (k) => String(fd.get(k) ?? '').trim();
+    if (SERVER && this.#serverSubmit(f.dataset.form, g, fd)) return;
     switch (f.dataset.form) {
       case 'login': this.signedIn = true; this.render(); break;
       case 'homework': {
