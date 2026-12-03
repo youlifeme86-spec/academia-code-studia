@@ -7,7 +7,8 @@ import { Slot, newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName,
 import { playerStats, wornSlotOf } from '../core/stats.js';
 import { WEAPON_TYPES, NEW_TYPES, weaponTypeOf, weaponType } from '../core/weapons.js';
 import { sheets, frameUrl, loadVariant, images } from './sprites.js';
-import { BODIES, HAIR_COLORS, PARTNERS, newLook, fixLook, bodyOf, partnerOf, heroSheetOf } from '../core/looks.js';
+import { BODIES, HAIR_COLORS, PARTNERS, newLook, fixLook, bodyOf, partnerOf, heroSheetOf, hairShows } from '../core/looks.js';
+import { CLOTH_SLOTS, closetOf, clothesFor, isUnlocked, worn, clothesBonus, nextUnlock } from '../core/outfits.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { perkName } from '../core/perks.js';
 import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, completeByTimer, canAddSelf, SELF_HOW, SELF_MINUTES, newSelfQuest, selfProgress, completeSelfByTimer, questGauge, selfNeedsAccept } from '../core/dailyQuests.js';
@@ -881,7 +882,8 @@ export class AcademiaApp {
   equipBonus() {
     const D = this.data, w = D.worn ?? {};
     const t = sumBonus([w.wing, w.charm].map((i) => D.treasures[i]).filter(Boolean)), bf = buffBonus(this.buffToday()), pb = this.#petBonus();
-    return { speed: t.speed, attack: t.attack + bf.attack + pb.attack, hearts: t.hearts + bf.hearts + pb.hearts, seconds: t.seconds + bf.seconds + pb.seconds };
+    const cb = clothesBonus(D.look, this.#totalMinutes());   // 하의 = 막기 %, 신발 = 이동 속도
+    return { speed: t.speed + cb.speed, attack: t.attack + bf.attack + pb.attack, hearts: t.hearts + bf.hearts + pb.hearts, seconds: t.seconds + bf.seconds + pb.seconds, block: cb.block };
   }
 
   /** Today's 세라 킴 master buff (or null). */
@@ -1091,7 +1093,14 @@ export class AcademiaApp {
       if (h.file && !sheets[h.key]) loadVariant(h.key, h.base, h.file).then((sh) => { if (sh && this.ui.open && this.lookDraw === draw) draw(); });
       const bodies = BODIES.filter((x) => sheets[x.sheet] || x.id === 'hero_m').map((x) => `<button class="lk-body ${x.id === draft.body ? 'on' : ''}" data-act="body" data-v="${x.id}">
         <img src="${pic(this.heroSheet({ body: x.id, hair: x.id === draft.body ? draft.hair : '' }))}" alt=""><small>${esc(x.name)}</small></button>`).join('');
-      const hairs = b.hair ? `<div class="lk-hair"><button class="sw none ${draft.hair ? '' : 'on'}" data-act="hair" data-v="" title="기본">기본</button>${HAIR_COLORS.map((c) =>
+      const set = closetOf(draft.body), total = this.#totalMinutes(), on = worn(draft, total);
+      const closet = set ? Object.entries(CLOTH_SLOTS).map(([slot, label]) => `<h4>${label} <small>${slot === 'top' ? '겉모습이 바뀌어요' : slot === 'bottom' ? '막기 확률 +%' : '이동 속도 +%'}</small></h4>
+        <div class="lk-closet">${clothesFor(set, slot).map((c) => isUnlocked(c, total)
+          ? `<button class="cl ${on[slot]?.id === c.id ? 'on' : ''}" data-act="cloth" data-slot="${slot}" data-v="${c.id}" title="${esc(c.name)}"><img src="assets/icons/clothes/${c.id}.png" alt=""><small>${esc(c.name)}</small>${slot === 'top' ? '' : `<em>${slot === 'bottom' ? `막기 +${c.block}%` : `속도 +${Math.round(c.speed * 100)}%`}</em>`}</button>`
+          : `<button class="cl lock" disabled title="공부 ${c.unlock}분이면 열려요"><b>?</b><small>공부 ${c.unlock}분</small></button>`).join('')}</div>`).join('')
+        + (() => { const n = nextUnlock(set, total); return n ? `<p class="dim small">다음 옷까지 공부 ${n.unlock - total}분 남았어요 (지금까지 ${total}분)</p>` : '<p class="dim small">옷을 모두 모았어요!</p>'; })()
+        : '<p class="dim small">이 캐릭터는 옷이 정해져 있어요. 옷 갈아입기는 신입 (남)·신입 (여)에서 해요.</p>';
+      const hairs = b.hair && !hairShows(draft) ? '<p class="dim small">머리색은 교복 블레이저를 입었을 때만 바꿀 수 있어요.</p>' : b.hair ? `<div class="lk-hair"><button class="sw none ${draft.hair ? '' : 'on'}" data-act="hair" data-v="" title="기본">기본</button>${HAIR_COLORS.map((c) =>
         `<button class="sw ${draft.hair === c.id ? 'on' : ''}" data-act="hair" data-v="${c.id}" style="--c:${c.hex}" title="${c.name}" aria-label="${c.name}"></button>`).join('')}</div>
         <small class="dim">${esc(draft.hair ? HAIR_COLORS.find((c) => c.id === draft.hair).name : '기본 색')}</small>`
         : '<p class="dim small">이 캐릭터는 머리색이 정해져 있어요. 머리색은 신입 (남)·신입 (여)에서 골라요.</p>';
@@ -1105,10 +1114,12 @@ export class AcademiaApp {
             <h4>캐릭터</h4><div class="lk-grid">${bodies}</div>
             <h4>머리색</h4>${hairs}
             <h4>파트너 <small>${esc(p.desc)}</small></h4><div class="lk-grid two">${partners}</div>
+            <h3 class="lk-sec">옷장</h3>${closet}
           </div>
         </div>
         <div class="row end">${first ? '' : '<button data-act="close">취소</button>'}<button class="primary" data-act="ok">${first ? '이 모습으로 시작하기' : '이 모습으로 바꾸기'}</button></div>`, {
-        body: (el) => { draft.body = el.dataset.v; if (!bodyOf(draft).hair) draft.hair = ''; draw(); },
+        body: (el) => { draft.body = el.dataset.v; if (!bodyOf(draft).hair) draft.hair = ''; draft.top = draft.bottom = draft.shoe = ''; draw(); },
+        cloth: (el) => { draft[el.dataset.slot] = el.dataset.v; draw(); },
         hair: (el) => { draft.hair = el.dataset.v; draw(); },
         partner: (el) => { draft.partner = el.dataset.v; draw(); },
         close: () => { this.lookDraw = null; this.ui.closeModal(); },

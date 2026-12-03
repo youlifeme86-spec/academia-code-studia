@@ -24,5 +24,15 @@
   {"name": "baek_soyul", "dir": "gen/baek_soyul", "frameWorld": 1.75},
   {"name": "ma_dohyun", "dir": "gen/ma_dohyun", "frameWorld": 1.75},
   {"name": "pico_b12", "dir": "gen/pico_b12", "frameWorld": 1.75},
-  {"name": "fairy_partner", "dir": "gen/fairy_partner", "frameWorld": 1.15}
+  {"name": "fairy_partner", "dir": "gen/fairy_partner", "frameWorld": 1.15},
+  {"name": "hero_m_hoodie", "dir": "gen/hero_m_hoodie", "frameWorld": 1.75},
+  {"name": "hero_m_gym", "dir": "gen/hero_m_gym", "frameWorld": 1.75},
+  {"name": "hero_m_knit", "dir": "gen/hero_m_knit", "frameWorld": 1.75},
+  {"name": "hero_m_tech", "dir": "gen/hero_m_tech", "frameWorld": 1.75},
+  {"name": "hero_m_robe", "dir": "gen/hero_m_robe", "frameWorld": 1.75},
+  {"name": "hero_f_hoodie", "dir": "gen/hero_f_hoodie", "frameWorld": 1.75},
+  {"name": "hero_f_gym", "dir": "gen/hero_f_gym", "frameWorld": 1.75},
+  {"name": "hero_f_cardigan", "dir": "gen/hero_f_cardigan", "frameWorld": 1.75},
+  {"name": "hero_f_sailor", "dir": "gen/hero_f_sailor", "frameWorld": 1.75},
+  {"name": "hero_f_tech", "dir": "gen/hero_f_tech", "frameWorld": 1.75}
 ]

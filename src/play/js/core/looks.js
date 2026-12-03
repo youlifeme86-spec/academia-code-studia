@@ -1,3 +1,5 @@
+import { CLOTHES, closetOf } from './outfits.js';
+
 // Character looks: which body the student plays, its hair colour and the partner that follows.
 // Bodies are sprite-gen sheets (assets/sprites/gen/<dir>). Hair colours are recoloured copies of a
 // body's sheet in <dir>/hair/<id>.png, made on the art PC; only bodies with hair:true have them.
@@ -32,7 +34,7 @@ export const PARTNERS = [
 ];
 
 /** The look a new save starts with (picked:false shows the select screen once). */
-export function newLook() { return { body: 'hero_m', hair: '', partner: 'drone', picked: false }; }
+export function newLook() { return { body: 'hero_m', hair: '', partner: 'drone', picked: false, top: '', bottom: '', shoe: '' }; }
 
 /** The body entry for a look (falls back to the first body). */
 export function bodyOf(look) { return BODIES.find((b) => b.id === look?.body) ?? BODIES[0]; }
@@ -48,9 +50,19 @@ export function canDye(body, hair) { return !!body.hair && HAIR_COLORS.some((h) 
  * file is the hair PNG (relative to the base sheet's folder) or '' for the original colours.
  */
 export function heroSheetOf(look) {
-  const b = bodyOf(look);
+  const b = bodyOf(look), top = topOf(look);
+  if (top && top.sheet !== b.sheet) return { key: top.sheet, base: top.sheet, file: '' };   // outfit sheets have no hair recolours
   return canDye(b, look.hair) ? { key: `${b.sheet}@${look.hair}`, base: b.sheet, file: `hair/${look.hair}.png` } : { key: b.sheet, base: b.sheet, file: '' };
 }
+
+/** The worn top for a 신입 body (null for fixed-outfit bodies or the default blazer). */
+export function topOf(look) {
+  const set = closetOf(bodyOf(look).id);
+  return set ? CLOTHES.top.find((c) => c.id === look?.top && c.set === set) ?? null : null;
+}
+
+/** True when the hair colour shows: a dyeable body still in its default top. */
+export function hairShows(look) { const t = topOf(look); return !t || t.sheet === bodyOf(look).sheet; }
 
 /** Cleans a saved look: unknown ids go back to defaults; a hair colour on a body without hair sheets is dropped. */
 export function fixLook(look) {
@@ -58,6 +70,8 @@ export function fixLook(look) {
   if (!BODIES.some((b) => b.id === l.body)) l.body = f.body;
   if (!PARTNERS.some((p) => p.id === l.partner)) l.partner = f.partner;
   if (!canDye(bodyOf(l), l.hair)) l.hair = '';
+  const set = closetOf(l.body);
+  for (const slot of ['top', 'bottom', 'shoe']) if (!CLOTHES[slot].some((c) => c.id === l[slot] && c.set === set)) l[slot] = '';
   l.picked = !!l.picked;
   return l;
 }

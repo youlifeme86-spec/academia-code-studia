@@ -423,3 +423,14 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 .npc-hearts span { color: rgba(255,255,255,0.2); font-size: 0.95rem; margin-right: 1px; }
 .npc-hearts span.on { color: #ff7fb0; }
 .npc-gift { margin: 0.5rem 0; padding: 0.5rem 0.7rem; border-radius: 0.6rem; background: rgba(255, 210, 74, 0.12); border: 1px solid #ffd24a; }
+
+/* 옷장 (closet) in the look screen */
+.lk-sec { margin: 0.8rem 0 0.2rem; border-top: 1px solid #ffffff22; padding-top: 0.5rem; }
+.lk-closet { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.3rem; }
+.lk-closet .cl { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; padding: 0.3rem 0.1rem; min-height: 0; background: #2a2418; border: 2px solid #5a4a30; border-radius: 0.4rem; color: #eee; }
+.lk-closet .cl img { width: 2.4rem; height: 2.4rem; image-rendering: pixelated; }
+.lk-closet .cl small { font-size: 0.68rem; line-height: 1.1; text-align: center; }
+.lk-closet .cl em { font-style: normal; font-size: 0.62rem; color: #7fe07f; }
+.lk-closet .cl.on { border-color: #ffd24a; background: #3d3320; }
+.lk-closet .cl.lock { opacity: 0.55; } .lk-closet .cl.lock b { font-size: 1.4rem; height: 2.4rem; line-height: 2.4rem; color: #c9b88a; }
+@media (max-width: 40rem) { .lk-closet { grid-template-columns: repeat(3, 1fr); } }
