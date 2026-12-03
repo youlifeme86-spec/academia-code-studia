@@ -34,5 +34,7 @@
   {"name": "hero_f_gym", "dir": "gen/hero_f_gym", "frameWorld": 1.75},
   {"name": "hero_f_cardigan", "dir": "gen/hero_f_cardigan", "frameWorld": 1.75},
   {"name": "hero_f_sailor", "dir": "gen/hero_f_sailor", "frameWorld": 1.75},
-  {"name": "hero_f_tech", "dir": "gen/hero_f_tech", "frameWorld": 1.75}
+  {"name": "hero_f_tech", "dir": "gen/hero_f_tech", "frameWorld": 1.75},
+  {"name": "npc_lua", "dir": "gen/npc_lua", "frameWorld": 1.75},
+  {"name": "npc_toby", "dir": "gen/npc_toby", "frameWorld": 1.75}
 ]
