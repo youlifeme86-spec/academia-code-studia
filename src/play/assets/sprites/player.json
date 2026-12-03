@@ -1,0 +1,11 @@
+{
+  "name": "player",
+  "frameW": 64, "frameH": 64, "cols": 8, "fps": 10,
+  "frameWorld": 1.64, "pivotX": 0.6274, "pivotY": 0.2213,
+  "facesLeft": true,
+  "anims": {
+    "idle": { "row": 0, "frames": 8 },
+    "run": { "row": 1, "frames": 8 },
+    "attack": { "row": 2, "frames": 8 }
+  }
+}

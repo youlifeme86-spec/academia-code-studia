@@ -1,0 +1,47 @@
+# Publishes the web game to GitHub Pages every time something is merged into main.
+#   https://<owner>.github.io/academia-code-studia/play/   (game)
+#   https://<owner>.github.io/academia-code-studia/admin/  (teacher screen)
+# Tests run first; a failing test stops the deploy.
+name: Deploy game to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}play/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci || npm install
+      - run: npm test
+      - name: Build the site folder
+        run: |
+          mkdir -p _site
+          cp -r src/play _site/play
+          cp -r src/admin _site/admin
+          cat > _site/index.html <<'HTML'
+          <!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=play/"><title>아카데미아</title><a href="play/">아카데미아 열기</a>
+          HTML
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
