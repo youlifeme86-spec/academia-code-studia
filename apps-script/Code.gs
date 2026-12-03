@@ -267,7 +267,7 @@ function studentPush_(me, req) {
 /** 인증하기: 선생님 확인이 필요한 퀘스트를 '대기'로 올려요. 같은 날 같은 퀘스트는 한 번만. */
 function studentProof_(me, req) {
   var qid = String(req.qid || '').slice(0, 60), day = /^\d{4}-\d{2}-\d{2}$/.test(req.day || '') ? req.day : today_();
-  var dup = readRows_('인증요청').filter(function (r) { return r.id === me.id && r.qid === qid && r.day === day; })[0];
+  var dup = readRows_('인증요청').filter(function (r) { return r.id === me.id && r.qid === qid && r.day === day && r.state !== '반려'; })[0];   // 반려 뒤에는 다시 올릴 수 있어요
   if (dup) return { ok: true, no: dup.no, state: dup.state };
   var no = nextNo_('인증요청');
   appendRow_('인증요청', { no: no, id: me.id, quest: String(req.quest || '').slice(0, 60), kind: req.kind === '숙제' ? '숙제' : '스스로', at: new Date().toISOString(), state: '대기', decided: '', qid: qid, day: day });

@@ -6,10 +6,50 @@ export const MAX_SELF_PER_DAY = 3;
 
 /** The master's quests. minutes > 0 = done by the timer; needsAccept = 인증하기 → master accepts. */
 export const MASTER_QUESTS = [
-  { title: '수학 과제 30분', subject: Subject.Math, minutes: 30, needsAccept: false, kind: 2 },
-  { title: '영단어 20개 암기', subject: Subject.English, minutes: 0, needsAccept: true, kind: 3 },
-  { title: '영어 과제 30분', subject: Subject.English, minutes: 30, needsAccept: false, kind: 2 },
+  { id: 'm0', title: '수학 과제 30분', subject: Subject.Math, minutes: 30, needsAccept: false, kind: 2 },
+  { id: 'm1', title: '영단어 20개 암기', subject: Subject.English, minutes: 0, needsAccept: true, kind: 3 },
+  { id: 'm2', title: '영어 과제 30분', subject: Subject.English, minutes: 30, needsAccept: false, kind: 2 },
 ];
+
+const KIND_TITLES = ['강의 듣기', '요약정리', '심화문제', '암기'];
+
+/**
+ * Today's quests from the teacher's homework rows (server '숙제' tab, admin 숙제 의뢰).
+ * how: 'timer' (minutes in the subject), 'done' (student ticks), 'accept' (student ticks, teacher checks).
+ * @param {{no:number, days:number[], subject:number, how:string, kind:number|string, amount:number, label:string}[]} rows
+ * @param {number} weekday 0 = Sunday
+ */
+export function homeworkQuests(rows, weekday) {
+  return (rows ?? []).filter((h) => (h.days ?? []).includes(weekday)).map((h) => {
+    const timer = h.how === 'timer', kind = timer ? 2 : (Number.isInteger(+h.kind) && h.kind !== '' ? +h.kind : 2);
+    const title = h.label || (timer ? `${subjectName(h.subject)} ${h.amount}분` : `${subjectName(h.subject)} ${KIND_TITLES[kind] ?? '과제'}`);
+    return { id: 'hw' + h.no, title, subject: +h.subject || 0, minutes: timer ? Math.max(1, +h.amount || 30) : 0, needsAccept: h.how === 'accept', kind, how: timer ? 'timer' : 'done' };
+  });
+}
+
+/** Carries quest states over when today's list changes (the teacher edited homework): same id keeps its state. */
+export function remapStates(oldIds, oldStates, list) {
+  const by = {}; (oldIds ?? []).forEach((id, i) => { by[id] = oldStates?.[i] ?? 0; });
+  return list.map((q) => by[q.id] ?? 0);
+}
+
+/**
+ * Applies the teacher's answers to 인증하기 requests (server inbox.decisions) once each.
+ * A waiting quest (state 1) with the same id becomes 2 (accepted) or 0 (sent back to redo).
+ * @param {{quests:object[], states:number[], selfQuests:object[], decisions:{no:number,qid:string,day:string,ok:boolean}[], day:string, applied:number[]}} a
+ * @returns {{quest:object, ok:boolean}[]} what changed (the caller pays gauge for ok)
+ */
+export function applyDecisions({ quests, states, selfQuests, decisions, day, applied }) {
+  const out = [];
+  for (const d of decisions ?? []) {
+    if (d.day !== day || applied.includes(d.no)) continue;
+    const i = quests.findIndex((q) => q.id === d.qid);
+    if (i >= 0 && states[i] === 1) { states[i] = d.ok ? 2 : 0; out.push({ quest: quests[i], ok: d.ok }); applied.push(d.no); continue; }
+    const s = selfQuests.find((q) => q.id === d.qid);
+    if (s && s.state === 1) { s.state = d.ok ? 2 : 0; out.push({ quest: s, ok: d.ok }); applied.push(d.no); }
+  }
+  return out;
+}
 
 /** Kinds of self quest. */
 export const SELF_KINDS = ['강의 듣기', '요약정리하기', '심화문제 풀기', '암기하기'];
@@ -33,10 +73,10 @@ export const selfTitle = (s, kind) => subjectName(s) + ' · ' + SELF_KINDS[kind]
 export const minutesMet = (q, today) => byTimer(q) && !!today && today[q.subject] >= q.minutes;
 
 /** Marks timer quests done (0 → 2) when met. Returns the indexes that changed. */
-export function completeByTimer(state, today) {
+export function completeByTimer(state, today, list = MASTER_QUESTS) {
   const changed = [];
-  for (let i = 0; i < MASTER_QUESTS.length && i < state.length; i++) {
-    if (state[i] === 0 && minutesMet(MASTER_QUESTS[i], today)) { state[i] = 2; changed.push(i); }
+  for (let i = 0; i < list.length && i < state.length; i++) {
+    if (state[i] === 0 && minutesMet(list[i], today)) { state[i] = 2; changed.push(i); }
   }
   return changed;
 }
@@ -53,6 +93,7 @@ export const SELF_MINUTES = [20, 30, 45, 60, 90];
 export function newSelfQuest(subject, kind, how, minutes, todayBySubject) {
   const timer = how === 'timer';
   return {
+    id: 's' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36),
     title: selfTitle(subject, kind) + (timer ? ` ${minutes}분` : ''), subject, kind, how: timer ? 'timer' : 'done',
     minutes: timer ? minutes : 0, startMin: timer ? (todayBySubject?.[subject] ?? 0) : 0,
     state: 0, needsAccept: !timer && selfNeedsAccept(kind),

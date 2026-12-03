@@ -441,3 +441,5 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 .login-form label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; color: #cfd8d3; }
 .login-form input { font-size: 1rem; padding: 0.55rem 0.7rem; border-radius: 0.5rem; border: 1px solid #4a5a52; background: #1c2421; color: #fff; }
 .card.login .warn { color: #ffd24a; }
+.note.teacher { border-left: 3px solid #ffd24a; }
+.stamp { background: #3a3320; border: 1px solid #ffd24a66; border-radius: 0.5rem; padding: 0.5rem 0.7rem; margin: 0.4rem 0; }

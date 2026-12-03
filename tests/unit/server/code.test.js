@@ -146,3 +146,13 @@ describe('apps-script server: pull with save', () => {
     expect(admin()).toBeTruthy();
   });
 });
+
+describe('apps-script server: redo after 반려', () => {
+  it('a sent-back quest can be sent again the same day', () => {
+    const { S, pw, admin } = installed();
+    const tok = S.call({ action: 'login', id: 'test01', pw }).token, t = admin();
+    const q = { action: 'proof', token: tok, qid: 'hw2', quest: '암기', kind: '숙제', day: '2026-12-03' };
+    S.call(q); S.call({ action: 'admin.decide', token: t, no: 1, ok: false });
+    expect(S.call(q)).toMatchObject({ no: 2, state: '대기' });
+  });
+});

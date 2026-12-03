@@ -9,11 +9,11 @@ import { WEAPON_TYPES, NEW_TYPES, weaponTypeOf, weaponType } from '../core/weapo
 import { sheets, frameUrl, loadVariant, images } from './sprites.js';
 import { BODIES, HAIR_COLORS, PARTNERS, newLook, fixLook, bodyOf, partnerOf, heroSheetOf, hairShows } from '../core/looks.js';
 import { ONLINE, api, loadSession, saveSession, reportError } from './net.js';
-import { pickSave, makeRecord, summaryOf } from '../core/sync.js';
+import { pickSave, makeRecord, summaryOf, mergeExams, STAMP_LABELS } from '../core/sync.js';
 import { CLOTH_SLOTS, closetOf, clothesFor, isUnlocked, worn, clothesBonus, nextUnlock } from '../core/outfits.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { perkName } from '../core/perks.js';
-import { MASTER_QUESTS, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, completeByTimer, canAddSelf, SELF_HOW, SELF_MINUTES, newSelfQuest, selfProgress, completeSelfByTimer, questGauge, selfNeedsAccept } from '../core/dailyQuests.js';
+import { MASTER_QUESTS, homeworkQuests, remapStates, applyDecisions, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, completeByTimer, canAddSelf, SELF_HOW, SELF_MINUTES, newSelfQuest, selfProgress, completeSelfByTimer, questGauge, selfNeedsAccept } from '../core/dailyQuests.js';
 import { WEEKLY_BOSS, bossForRegion } from '../core/bosses.js';
 import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss, sumBonus } from '../core/gradeCave.js';
 import { newAttendance, canOpenGift, openGift, achievements, titlesOf, studyFeedback } from '../core/lab.js';
@@ -68,7 +68,7 @@ function freshSave() {
     attendance: newAttendance(), exams: [], caveCleared: {}, trophies: [], treasures: [], messages: [], resetsToday: 0,
     weekMin: 0, classGroup: '국영수', masterBuff: null, nest: {}, pets: {}, npcs: {}, starterEgg: false, activePet: '', party: true,   // 12/2: blackboard, buff, nest, AI party
     title: '', worn: { wing: -1, charm: -1 }, look: newLook(), // 칭호 id and worn cave treasures (indexes into treasures)
-    owner: '', savedAt: 0, outbox: [], profile: null, inbox: null,   // server sync (core/sync.js): whose save, study records not sent yet, what the teacher sent
+    owner: '', savedAt: 0, outbox: [], profile: null, inbox: null, questIds: MASTER_QUESTS.map((q) => q.id), decided: [],   // server sync (core/sync.js): whose save, study records not sent yet, what the teacher sent
     timer: { state: 'idle', subject: 2, minutes: 60, topic: '', elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: 0, finishGauge: 0, restLeft: 0 },
   };
 }
@@ -132,7 +132,10 @@ export class AcademiaApp {
     const D = this.data;
     if (D.ledger.todayBySubject?.length !== SUBJECT_COUNT) D.ledger.todayBySubject = zeroSubjects();
     if (D.ledger.totalBySubject?.length !== SUBJECT_COUNT) D.ledger.totalBySubject = zeroSubjects();
-    while (D.questState.length < MASTER_QUESTS.length) D.questState.push(0);
+    if (!Array.isArray(D.questIds)) D.questIds = MASTER_QUESTS.map((q) => q.id);
+    if (!Array.isArray(D.decided)) D.decided = [];
+    D.selfQuests.forEach((q, i) => { if (!q.id) q.id = `s-old-${D.lastDay}-${i}`; });
+    this.#refreshQuests();
     D.exploreRegion = Math.min(Math.max(1, D.exploreRegion), D.progress.unlockedRegion);
     D.look = fixLook(D.look);
     if (!Array.isArray(D.outbox)) D.outbox = [];
@@ -188,7 +191,7 @@ export class AcademiaApp {
   async #startSync() {
     const r = await api('pull', { token: this.session.token, withSave: true });
     if (!r.ok) { if (r.relogin) this.#relogin(r.error); return; }
-    const D = this.data; D.profile = r.profile; D.inbox = r.inbox; this.#store();
+    const D = this.data; D.profile = r.profile; D.inbox = r.inbox; this.#onInbox();
     const pick = pickSave(D, r.save, this.session.id);
     const busy = D.timer.state === 'running' || D.timer.state === 'paused' || D.timer.state === 'check';
     if (pick.use === 'server' && !busy) {
@@ -212,7 +215,61 @@ export class AcademiaApp {
     this.syncing = false;
     if (!r.ok) { this.dirty = true; if (r.relogin) this.#relogin(r.error); return; }
     const done = new Set(sent.map((x) => x.rid));
-    D.outbox = D.outbox.filter((x) => !done.has(x.rid)); D.inbox = r.inbox; this.#store();
+    D.outbox = D.outbox.filter((x) => !done.has(x.rid)); D.inbox = r.inbox; this.#onInbox();
+  }
+
+  /** Today's teacher quests: the server's homework for this weekday, or the built-in three without a server. */
+  get quests() { return this.questList ?? MASTER_QUESTS; }
+
+  /** Rebuilds today's quest list (after login, a sync, or a new day) and keeps the states of quests that stay. */
+  #refreshQuests() {
+    const D = this.data;
+    const list = ONLINE && D.inbox ? homeworkQuests(D.inbox.homework, this.today().getDay()) : MASTER_QUESTS;
+    const ids = list.map((q) => q.id);
+    if (ids.join('|') !== (D.questIds ?? []).join('|') || D.questState.length !== list.length) { D.questState = remapStates(D.questIds, D.questState, list); D.questIds = ids; }
+    this.questList = list;
+  }
+
+  /** What the teacher sent (inbox): homework list, answers to 인증하기, certified exam scores. */
+  #onInbox() {
+    const D = this.data, b = this.balance;
+    if (!D.inbox) return;
+    this.#refreshQuests();
+    const changed = applyDecisions({ quests: this.quests, states: D.questState, selfQuests: D.selfQuests, decisions: D.inbox.decisions, day: this.todayStr(), applied: D.decided });
+    D.decided = D.decided.slice(-200);
+    for (const c of changed) {
+      if (c.ok) { const g = Ledger.addQuest(D.ledger, b, questGauge(c.quest, b)); this.#log(`선생님 확인: ${c.quest.title}`); this.toast(`선생님이 확인했어! ${c.quest.title} · 게이지 +${g}`); }
+      else { this.#log(`선생님이 다시 해 오라고 했어요: ${c.quest.title}`); this.toast(`선생님이 한 번 더 해 오래: ${c.quest.title}`); }
+    }
+    const before = D.exams.filter((e) => e.certifiedDay >= 0).length;
+    D.exams = mergeExams(D.exams, D.inbox.scores);
+    if (D.exams.filter((e) => e.certifiedDay >= 0).length > before) this.toast('선생님이 시험 점수를 인증했어! 시험의 동굴이 열렸어');
+    if (changed.length) this.save(); else this.#store();
+    if (this.data.inHouse) this.renderHouse();
+  }
+
+  /** 인증하기 → the teacher's 인증 요청 tab. On failure the quest goes back to 할 일. */
+  async #sendProof(q, kind, undo) {
+    if (!ONLINE || !this.session) return;
+    const r = await api('proof', { token: this.session.token, qid: q.id, quest: q.title, kind, day: this.todayStr() });
+    if (!r.ok) { undo(); this.save(); this.renderHouse(); this.toast(r.relogin ? '다시 로그인해 줘' : '인증 요청을 못 보냈어. 인터넷 연결 후 다시 눌러 줘'); if (r.relogin) this.#relogin(r.error); }
+  }
+
+  /** The teacher's notices of one kind (공지 / 업데이트) from the server, newest first. */
+  #serverNotes(kind) {
+    const list = (this.data.inbox?.letters ?? []).filter((l) => l.kind === kind).reverse();
+    return list.map((n) => `<div class="note teacher"><b>선생님 ${esc(kind)}</b> <small class="dim">${esc(n.date)}</small><p>${esc(n.text)}</p></div>`).join('');
+  }
+
+  /** 박사님 tab: today's stamp and the teacher's feedback letters (server), or a note that they come with the server. */
+  #lettersHtml() {
+    if (!ONLINE) return '<p class="dim small">선생님이 직접 쓰는 피드백은 서버를 연결하면 여기에 보여요.</p>';
+    const L = this.data.inbox?.letters ?? [], today = this.todayStr();
+    const stamp = L.filter((l) => l.kind === '도장' && l.date === today).at(-1);
+    const fb = L.filter((l) => l.kind === '피드백').slice(-3).reverse();
+    const st = stamp ? `<div class="stamp"><b>${STAMP_LABELS[stamp.stamp] ?? '도장'}</b> 오늘 선생님이 도장을 찍어 줬어${stamp.text ? `: “${esc(stamp.text)}”` : ''}</div>` : '';
+    const notes = fb.map((l) => `<div class="note teacher"><b>${esc(this.doctorTitle())}의 편지</b> <small class="dim">${esc(l.date)}</small><p>${esc(l.text)}</p></div>`).join('');
+    return st || notes ? `<h3>선생님이 보낸 것</h3>${st}${notes}` : '<p class="dim small">선생님 편지가 오면 여기에 보여.</p>';
   }
 
   /** Queues one timer run for the teacher's 공부기록 tab and sends it. */
@@ -243,8 +300,9 @@ export class AcademiaApp {
       if (D.lastDay) Ledger.newDay(D.ledger);
       D.resetsToday = 0;
       D.lastDay = this.todayStr();
-      D.questState = MASTER_QUESTS.map(() => 0);
+      D.questState = []; D.questIds = [];
       D.selfQuests = [];
+      this.#refreshQuests();
     }
     const w = this.week();
     if (w !== D.lastWeek) {
@@ -329,7 +387,7 @@ export class AcademiaApp {
     const D = this.data, t = D.timer, before = D.ledger.gauge;
     Ledger.addStudy(D.ledger, t.subject, t.minutes, true, this.balance);
     D.weekMin = (D.weekMin ?? 0) + t.minutes;
-    for (const i of completeByTimer(D.questState, D.ledger.todayBySubject)) { Ledger.addQuest(D.ledger, this.balance); this.#log('퀘스트 완료: ' + MASTER_QUESTS[i].title); }
+    for (const i of completeByTimer(D.questState, D.ledger.todayBySubject, this.quests)) { Ledger.addQuest(D.ledger, this.balance); this.#log('퀘스트 완료: ' + this.quests[i].title); }
     for (const i of completeSelfByTimer(D.selfQuests, D.ledger.todayBySubject)) { Ledger.addQuest(D.ledger, this.balance); this.#log('셀프 퀘스트 완료: ' + D.selfQuests[i].title); }
     t.finishGauge = D.ledger.gauge - before; t.state = 'check';
     this.audio.chime(); this.buzz(200);
@@ -432,7 +490,7 @@ export class AcademiaApp {
   /** Today's quests for the HUD. compact = the short version shown while exploring. */
   questTrackerHtml(compact = false) {
     const D = this.data;
-    const rows = MASTER_QUESTS.map((q, i) => {
+    const rows = this.quests.map((q, i) => {
       const st = D.questState[i], prog = byTimer(q) && st !== 2 ? ` <span class="dim">${Math.min(q.minutes, D.ledger.todayBySubject[q.subject])}/${q.minutes}분</span>` : '';
       return { done: st === 2, html: `${st === 2 ? '✔' : '□'} ${esc(q.title)}${prog}${st === 1 ? ' <span class="wait">수락 대기</span>' : ''}` };
     });
@@ -555,11 +613,11 @@ export class AcademiaApp {
         body = `<div class="npcline"><img class="face" src="${sheets.chaian ? frameUrl(sheets.chaian, 'idle', 0) : Art.npc(0).img.toDataURL()}" alt=""><p class="talk">“${esc(this.masterLine())}”</p></div>
           ${this.#buffHtml()}
           <h3>공부 피드백</h3><p class="talk">“${esc(fb)}”</p>
-          <p class="dim small">선생님이 직접 쓰는 피드백은 서버를 연결하면 여기에 보여요.</p>`;
+          ${this.#lettersHtml()}`;
         break;
       }
-      case 1: body = NOTICES.map((n) => `<div class="note"><b>${esc(n.title)}</b> <small class="dim">${n.date}</small><p>${esc(n.body)}</p></div>`).join(''); break;
-      case 2: body = UPDATES.map((u) => `<div class="note"><b>${u.ver}</b> <small class="dim">${u.date}</small><ul class="plain small">${u.items.map((i) => `<li>· ${esc(i)}</li>`).join('')}</ul></div>`).join(''); break;
+      case 1: body = this.#serverNotes('공지') + NOTICES.map((n) => `<div class="note"><b>${esc(n.title)}</b> <small class="dim">${n.date}</small><p>${esc(n.body)}</p></div>`).join(''); break;
+      case 2: body = this.#serverNotes('업데이트') + UPDATES.map((u) => `<div class="note"><b>${u.ver}</b> <small class="dim">${u.date}</small><ul class="plain small">${u.items.map((i) => `<li>· ${esc(i)}</li>`).join('')}</ul></div>`).join(''); break;
       case 3: {
         const can = canOpenGift(D.attendance, this.todayStr());
         body = `<div class="gift"><img src="${Art.chestSprite(!can).img.toDataURL()}" alt=""><div>
@@ -588,7 +646,7 @@ export class AcademiaApp {
         break;
       }
       default: {
-        const rows = MASTER_QUESTS.map((q, i) => `<li>${esc(q.title)} · ${this.#stateText(D.questState[i], q)}</li>`)
+        const rows = this.quests.map((q, i) => `<li>${esc(q.title)} · ${this.#stateText(D.questState[i], q)}</li>`)
           .concat(D.selfQuests.map((s) => `<li>[셀프] ${esc(s.title)} · ${this.#stateText(s.state, null)}</li>`));
         const log = D.masterLog.slice(0, 6).map((s) => `<li>${esc(s)}</li>`).join('') || '<li class="dim">아직 보낸 기록이 없어요.</li>';
         body = `<h3>오늘의 숙제 체크</h3><ul class="plain">${rows.join('')}</ul>
@@ -744,7 +802,7 @@ export class AcademiaApp {
         <div class="tx"><b>${esc(title)}</b><small>${how}</small></div>
         ${del ? `<button class="del" data-act="sdel" data-v="${v}" aria-label="삭제">삭제</button>` : ''}</div>`;
     const doneHow = (q) => (q.needsAccept ? `다 하면 체크 → 선생님이 확인하면 게이지 +${questGauge(q, b)}` : `다 하면 체크 → 바로 게이지 +${questGauge(q, b)}`);
-    const quests = MASTER_QUESTS.map((q, i) => {
+    const quests = this.quests.map((q, i) => {
       const st = D.questState[i], timer = byTimer(q);
       const how = st === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, L.todayBySubject[q.subject])}/${q.minutes}분 · 모닥불에서 하면 자동 체크 · 보너스 +${questGauge(q, b)}` : doneHow(q);
       return row({ st, title: q.title, how, act: 'qproof', v: i, canTick: !timer });
@@ -822,7 +880,7 @@ export class AcademiaApp {
   /** Topic suggestions for a subject: today's unfinished homework and self quests in it, then common study kinds. */
   #topicsFor(subject) {
     const D = this.data, out = [];
-    MASTER_QUESTS.forEach((q, i) => { if (q.subject === subject && D.questState[i] !== 2) out.push(q.title); });
+    this.quests.forEach((q, i) => { if (q.subject === subject && D.questState[i] !== 2) out.push(q.title); });
     D.selfQuests.forEach((q) => { if (q.subject === subject && q.state !== 2) out.push(q.title); });
     for (const k of ['개념 정리', '문제 풀기', '오답 정리', '암기']) out.push(k);
     return [...new Set(out)].slice(0, 7);
@@ -1361,8 +1419,8 @@ export class AcademiaApp {
       resume: () => this.#resumeTimer(),
       quit: () => this.#confirmPopup(false),
       sound: () => { this.audio.enabled = !this.audio.enabled; if (this.audio.enabled && t.state === 'running') this.audio.play(); r(); },
-      qproof: (el) => { const i = +el.dataset.v; D.questState[i] = proof(MASTER_QUESTS[i], '퀘스트'); this.save(); r(); },
-      sproof: (el) => { const s = D.selfQuests[+el.dataset.v]; s.state = proof(s, '셀프 퀘스트'); this.save(); r(); },
+      qproof: (el) => { const i = +el.dataset.v, q = this.quests[i]; D.questState[i] = proof(q, '퀘스트'); this.save(); r(); if (D.questState[i] === 1) this.#sendProof(q, '숙제', () => { D.questState[i] = 0; }); },
+      sproof: (el) => { const s = D.selfQuests[+el.dataset.v]; s.state = proof(s, '셀프 퀘스트'); this.save(); r(); if (s.state === 1) this.#sendProof(s, '스스로', () => { s.state = 0; }); },
       ssubj: (el) => { this.selfSubject = +el.dataset.v; r(); },
       skind: (el) => { this.selfKind = +el.dataset.v; r(); },
       show: (el) => { this.selfHow = el.dataset.v; r(); },
@@ -1441,7 +1499,7 @@ export class AcademiaApp {
       gauge: () => { D.ledger.gauge = Math.min(b.gaugeCap, D.ledger.gauge + 100); redraw(); },
       accept: () => {
         let g = 0;
-        D.questState.forEach((s, i) => { if (s === 1) { D.questState[i] = 2; g += Ledger.addQuest(D.ledger, b, questGauge(MASTER_QUESTS[i], b)); } });
+        D.questState.forEach((s, i) => { if (s === 1) { D.questState[i] = 2; g += Ledger.addQuest(D.ledger, b, questGauge(this.quests[i], b)); } });
         D.selfQuests.forEach((s) => { if (s.state === 1) { s.state = 2; g += Ledger.addQuest(D.ledger, b, questGauge(s, b)); } });
         this.toast(`마스터가 수락했어요! 게이지 +${g}`); redraw();
       },

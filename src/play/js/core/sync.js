@@ -36,3 +36,23 @@ export function makeRecord(t, { done, note = '' }, now = Date.now(), rand = Math
 
 /** Summary the teacher screen shows: today's goal, worn title, highest unlocked region. */
 export function summaryOf(D) { return { goal: D.ledger?.goalMinutes ?? 0, title: D.title ?? '', region: D.progress?.unlockedRegion ?? 1 }; }
+
+/** Days since 1970-01-01 of a yyyy-mm-dd key (the game's day numbers). */
+export const dayNumOf = (key) => { const [y, m, d] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+
+/**
+ * The teacher's exam scores (server '성적' tab) as the game's exams for 시험의 동굴.
+ * Scores go by subject index (국어 0, 영어 1, 수학 2; the cave uses these three); uncertified rows stay closed.
+ * Local exams made with the test tool (id not starting with 'srv') are kept before them.
+ */
+export function mergeExams(local, rows) {
+  const keep = (local ?? []).filter((e) => !String(e.id).startsWith('srv'));
+  const srv = (rows ?? []).map((r) => {
+    return { id: 'srv' + r.no, name: r.exam, scores: [r.ko, r.en, r.ma].map((v) => Math.max(0, Math.min(100, Math.round(+v || 0)))),
+      certifiedDay: r.certified ? dayNumOf(r.certified) : -1 };
+  });
+  return [...keep, ...srv];
+}
+
+/** Stamp ids from the teacher screen → what the lab shows. */
+export const STAMP_LABELS = Object.freeze({ good: '👍 굿', fire: '🔥 불꽃', grow: '🌱 성장', cheer: '🤗 응원' });

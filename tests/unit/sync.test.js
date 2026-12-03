@@ -24,3 +24,13 @@ describe('save sync', () => {
     expect(summaryOf({ ledger: { goalMinutes: 90 }, title: 'first', progress: { unlockedRegion: 2 } })).toEqual({ goal: 90, title: 'first', region: 2 });
   });
 });
+
+describe('exam scores from the teacher', async () => {
+  const { mergeExams, dayNumOf } = await import('../../src/play/js/core/sync.js');
+  it('turns server rows into cave exams and keeps test-tool exams', () => {
+    const out = mergeExams([{ id: 'local', certifiedDay: 1 }, { id: 'srv9' }], [{ no: 1, exam: '2학기 기말', ko: 80, en: 101, ma: 95, certified: '2026-12-03' }, { no: 2, exam: 'x', ko: 1, en: 2, ma: 3, certified: '' }]);
+    expect(out.map((e) => e.id)).toEqual(['local', 'srv1', 'srv2']);
+    expect(out[1]).toEqual({ id: 'srv1', name: '2학기 기말', scores: [80, 100, 95], certifiedDay: dayNumOf('2026-12-03') });
+    expect(out[2].certifiedDay).toBe(-1);
+  });
+});
