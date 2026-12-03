@@ -21,6 +21,14 @@ describe('apps-script server: setup and login', () => {
     expect(S.sheets['계정'].rows).toHaveLength(2);
     expect(S.alerts[1]).not.toContain('test01');
   });
+  it('the test01 menu sets a chosen short password, or makes one when left empty', () => {
+    const { S, pw } = installed();
+    S.setPrompt('1111'); S.ctx.resetTestPasswordMenu();
+    expect(S.call({ action: 'login', id: 'test01', pw: '1111' }).ok).toBe(true);
+    expect(S.call({ action: 'login', id: 'test01', pw }).ok).toBe(false);
+    S.setPrompt(''); S.ctx.resetTestPasswordMenu();
+    expect(S.alerts.at(-1)).toMatch(/test01 새 비밀번호: [a-z]{3}\d{3}$/);
+  });
   it('refuses wrong passwords and locks after ten tries', () => {
     const { S, pw } = installed();
     expect(S.call({ action: 'login', id: 'test01', pw: 'nope' }).ok).toBe(false);
