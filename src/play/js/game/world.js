@@ -839,7 +839,7 @@ export class World {
         const n = TIP_NPCS[s.id], sh = sheets[n.sheet], sway = Math.sin(this.animT * 0.6 + s.x) * 0.25, x = s.x + 0.5 + sway, left = this.player.x < x;
         add(s.y + 0.5, () => {
           this.#sprite(Art.shadowBlob(), x, s.y + 0.1);
-          if (sh) this.#sheetSprite(sh, Math.abs(Math.cos(this.animT * 0.6 + s.x)) > 0.6 ? 'walk' : 'idle', x, s.y + 0.05, left, 1, this.animT);
+          if (sh) this.#sheetSprite(sh, this.player.dist(x, s.y) < 3 ? 'attack' : Math.abs(Math.cos(this.animT * 0.6 + s.x)) > 0.6 ? 'walk' : 'idle', x, s.y + 0.05, left, 1, this.animT);   // 'attack' = tip gesture (book / pocket watch) when the student is close
           else this.#sprite(Art.npc(n.kind), x, s.y + 0.05, left);
           const em = images['ui/emotes/' + (this.player.dist(x, s.y) < 3 ? 'exclaim' : n.emote)];
           if (em && (this.player.dist(x, s.y) < 3 || Math.floor(this.animT / 3 + s.x) % 3 === 0)) {
