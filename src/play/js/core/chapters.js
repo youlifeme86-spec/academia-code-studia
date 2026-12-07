@@ -101,7 +101,7 @@ export const CHAPTERS = Object.freeze([
 export const chapterOf = (region) => CHAPTERS.find((c) => c.region === region) ?? null;
 
 /** A fresh story state (saved as D.story). See core/storyline.js for the other fields. */
-export const newStoryState = () => ({ seen: [], met: [], bond: {}, bondDay: -1, fire: { day: -1, seen: [] } });
+export const newStoryState = () => ({ seen: [], met: [], bond: {}, bondDay: -1, bondSeen: [], fire: { day: -1, seen: [] } });
 
 const SUFFIX = { intro: 'in', mid: 'mid', ending: 'end' };
 /** The seen-key of a chapter part, e.g. 'r1in', 'r2mid'. */
