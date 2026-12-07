@@ -708,17 +708,19 @@ export class AcademiaApp {
         break;
       }
       case 4: {
-        const me = { name: this.titleName() ? `[${this.titleName()}] 나` : '나', week: this.#weekMinutes(), streak: D.attendance.streak, me: true };
-        const rows = [...SAMPLE_FRIENDS, me].sort((a, b) => b.week - a.week);
+        const cm = this.classmates();
+        const rows = cm.sample ? [...SAMPLE_FRIENDS, { ...cm.me, week: this.#weekMinutes(), me: true }].sort((a, b) => b.week - a.week)
+          : boardFor(cm.me.group, cm.rows, cm.me);
         const ach = this.#achs();
-        body = `<h3>친구 랭킹 <small class="info">누적 공부 시간</small></h3>
+        body = `<h3>${cm.sample ? '친구 랭킹 <small class="info">누적 공부 시간</small>' : `우리 반 랭킹 <small class="info">${esc(cm.me.group)} · 이번 주 공부 시간</small>`}</h3>
           <ol class="rank">${rows.map((r) => `<li class="${r.me ? 'me' : ''}"><b>${esc(r.name)}</b> <span>${formatMinutes(r.week)}</span> <small class="dim">연속 ${r.streak}일</small></li>`).join('')}</ol>
-          <p class="dim small">지금 친구들은 예시예요. 선생님 서버를 연결하면 같은 반 친구들로 바뀌어요.</p>
+          <p class="dim small">${cm.sample ? '지금 친구들은 예시예요. 선생님 서버를 연결하면 같은 반 친구들로 바뀌어요.' : '같은 반 친구들이 캐릭터 이름으로 보여요. 월요일마다 새로 시작해요.'}</p>
           <h3>업적 <small class="info">${ach.filter((a) => a.done).length}/${ach.length}</small></h3>
           <ul class="plain ach">${ach.map((a) => `<li class="${a.done ? 'done' : ''}">${a.done ? '🏅' : '🔒'} <b>${a.name}</b> <small>${a.desc}</small></li>`).join('')}</ul>`;
         break;
       }
       case 5: {
+        if (ONLINE) { body = '<p>친구 메시지는 다음 업데이트에서 열려요. 지금은 반 랭킹 칠판과 연구소 랭킹에서 친구들의 이번 주 기록을 볼 수 있어요.</p>'; break; }
         const inbox = [{ from: '별빛토끼', text: '오늘 수학 30분 같이 하자! 모닥불에서 기다릴게', sample: true }, ...D.messages.map((m) => ({ from: '나 → ' + m.to, text: m.text }))];
         body = `<ul class="plain msgs">${inbox.map((m) => `<li><b>${esc(m.from)}</b> ${esc(m.text)}${m.sample ? ' <small class="dim">(예시)</small>' : ''}</li>`).join('')}</ul>
           <div class="chips">${SAMPLE_FRIENDS.map((f, i) => `<button class="chip ${this.friendTo === i ? 'on' : ''}" data-act="fto" data-v="${i}">${esc(f.name)}</button>`).join('')}</div>
@@ -1274,17 +1276,31 @@ export class AcademiaApp {
   /** 반 랭킹 칠판: weekly study minutes per class group (국영수, 국영수 EBS, 영수, ...). */
   openBoard(group = this.boardGroup ?? this.data.classGroup ?? CLASS_GROUPS[0]) {
     const D = this.data; this.boardGroup = group;
-    const me = { name: (this.titleName() ? `[${this.titleName()}] ` : '') + '나', group: D.classGroup ?? CLASS_GROUPS[0], week: D.weekMin ?? 0, streak: D.attendance.streak };
-    const rows = boardFor(group, SAMPLE_CLASSMATES, me);
+    const cm = this.classmates(), me = cm.me;
+    const rows = boardFor(group, cm.rows, me);
     const medal = (r) => (r <= 3 ? ['🥇', '🥈', '🥉'][r - 1] : `${r}`);
     this.ui.modal(`<div class="chalk"><h2>반 랭킹 칠판 <small>이번 주 공부 시간</small></h2>
       <div class="chips">${CLASS_GROUPS.map((g) => `<button class="chip ${g === group ? 'on' : ''}" data-act="bgroup" data-v="${esc(g)}">${esc(g)}${g === me.group ? ' · 우리 반' : ''}</button>`).join('')}</div>
       ${rows.length ? `<ol class="chalk-list">${rows.map((r) => `<li class="${r.me ? 'me' : ''}"><span class="rk">${medal(r.rank)}</span><b>${esc(r.name)}</b><span>${formatMinutes(r.week)}</span><small>연속 ${r.streak}일</small></li>`).join('')}</ol>` : '<p>아직 이 반에 아무도 없어요.</p>'}
-      <p class="small chalk-dim">월요일마다 새로 시작해요. 지금 친구들은 예시예요. 선생님 서버를 연결하면 같은 반 친구들의 캐릭터 이름으로 바뀌어요. 반은 선생님이 정해 줘요.</p></div>
+      <p class="small chalk-dim">월요일마다 새로 시작해요. ${cm.sample ? '지금 친구들은 예시예요. 선생님 서버를 연결하면 같은 반 친구들의 캐릭터 이름으로 바뀌어요.' : '친구들은 캐릭터 이름으로만 보여요. 숫자는 친구들이 기록을 보낸 만큼 바뀌어요.'} 반은 선생님이 정해 줘요.</p></div>
       <div class="row end"><button class="primary" data-act="close">닫기</button></div>`, {
       bgroup: (el) => this.openBoard(el.dataset.v),
       close: () => { this.ui.closeModal(); this.world.popup = null; },
     }, { wide: true });
+  }
+
+  /**
+   * Classmates for the 칠판 and the lab ranking: the server's board (character names only) when online,
+   * the 예시 list offline. Returns {rows, sample}.
+   */
+  classmates() {
+    const D = this.data, board = D.inbox?.board;
+    const myName = (this.titleName() ? `[${this.titleName()}] ` : '') + '나';
+    const me = { name: myName, group: D.classGroup ?? CLASS_GROUPS[0], week: D.weekMin ?? 0, streak: D.attendance.streak };
+    if (!ONLINE || !Array.isArray(board)) return { rows: SAMPLE_CLASSMATES, me, sample: true };
+    const mine = board.find((r) => r.me);
+    if (mine) { me.group = mine.group; me.week = Math.max(me.week, mine.week); me.streak = Math.max(mine.streak, 0); }
+    return { rows: board.filter((r) => !r.me).map((r) => ({ name: r.title ? `[${r.title}] ${r.name}` : r.name, group: r.group, week: r.week, streak: r.streak })), me, sample: false };
   }
 
   /** '차이안 박사' — the lab doctor's name with title (see DOCTOR). */
