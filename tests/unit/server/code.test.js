@@ -175,3 +175,31 @@ describe('apps-script server: sheets that turn text into dates', () => {
     expect(S.call({ action: 'admin.load', token: admin() }).data.students[0]).toMatchObject({ consent: '2026-11-20', active: true, goal: 90 });
   });
 });
+
+describe('apps-script server: class board', () => {
+  it('sends this week minutes and streak by character name only', () => {
+    const { S, pw, admin } = installed(); const t = admin();
+    S.call({ action: 'admin.create', token: t, students: [{ id: 'kim1', cname: '별빛검객', school: '중', grade: 2, group: '국영수', goal: 60, consent: '2026-12-01' }] });
+    const tok = S.call({ action: 'login', id: 'test01', pw }).token;
+    const now = S.ctx.Date.now();
+    const box = S.call({ action: 'push', token: tok, records: [{ rid: 'a', time: now, subject: 2, minutes: 30, done: true }, { rid: 'b', time: now, subject: 1, minutes: 60, done: false }] }).inbox;
+    const me = box.board.find((r) => r.me);
+    expect(me).toMatchObject({ name: '테스트연구원', week: 30, streak: 1 });
+    expect(box.board.map((r) => r.name)).toContain('별빛검객');
+    expect(JSON.stringify(box.board)).not.toMatch(/kim1|test01/);
+  });
+  it('hides test accounts from real students', () => {
+    const { S, admin } = installed(); const t = admin();
+    const pw = S.call({ action: 'admin.create', token: t, students: [{ id: 'kim1', cname: '별빛검객', school: '중', grade: 2, group: '국영수', goal: 60, consent: '2026-12-01' }] }).result[0].pw;
+    const tok = S.call({ action: 'login', id: 'kim1', pw }).token;
+    const board = S.call({ action: 'pull', token: tok }).inbox.board;
+    expect(board.map((r) => r.name)).toEqual(['별빛검객']);
+  });
+  it('the parent report counts teacher quest requests', () => {
+    const { S, pw, admin } = installed(); const t = admin();
+    const tok = S.call({ action: 'login', id: 'test01', pw }).token;
+    S.call({ action: 'proof', token: tok, qid: 'hw1', quest: '영단어', kind: '숙제' });
+    const code = S.call({ action: 'admin.load', token: t }).data.students[0].parentCode;
+    expect(S.call({ action: 'report', p: code }).report.quests).toEqual({ asked: 1, ok: 0, waiting: 1 });
+  });
+});

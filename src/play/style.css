@@ -482,3 +482,31 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 .gbars + p { margin-top: 1.2rem; }
 .story-head { display: block; font-style: normal; font-size: 0.75rem; color: #9fd6ff; letter-spacing: 0.1em; margin-bottom: 0.2rem; }
 @media (max-width: 520px) { .gstats { grid-template-columns: repeat(2, 1fr); } }
+
+/* 보호자 리포트 (?p=code) — plain, light, no game look (2026-12-07) */
+body.report-page { background: #f6f7fb; color: #1d2433; overflow: auto; height: auto; font-family: 'NanumSquareRound', system-ui, sans-serif; touch-action: auto; position: static; }
+.rp { max-width: 720px; margin: 0 auto; padding: 20px 16px 40px; }
+.rp header h1 { margin: 0; font-size: 1.4rem; }
+.rp header p { margin: 4px 0 0; color: #6a7285; font-size: 0.85rem; }
+.rp-wait { padding: 40px 0; text-align: center; color: #6a7285; }
+.rp-head { background: #e7f1fb; border-radius: 12px; padding: 12px 14px; margin: 16px 0; font-weight: 700; }
+.rp section { background: #fff; border-radius: 14px; padding: 14px 16px; margin-top: 14px; box-shadow: 0 1px 3px #0001; }
+.rp h2 { font-size: 1rem; margin: 0 0 10px; } .rp h2 small { color: #8a91a3; font-weight: 400; font-size: 0.75rem; margin-left: 6px; }
+.rp-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; background: none !important; box-shadow: none !important; padding: 0 !important; }
+.rp-cards div { background: #fff; border-radius: 14px; padding: 12px; box-shadow: 0 1px 3px #0001; }
+.rp-cards b { display: block; font-size: 1.3rem; } .rp-cards small { display: block; color: #6a7285; font-size: 0.78rem; }
+.rp-cards em { display: block; font-style: normal; font-size: 0.72rem; color: #8a91a3; margin-top: 4px; } .rp-cards em.up { color: #2f8f55; }
+.rp-chart { position: relative; display: flex; gap: 2px; align-items: flex-end; height: 140px; padding-bottom: 18px; }
+.rp-bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; position: relative; }
+.rp-bar i { display: block; background: #a9c4ee; border-radius: 3px 3px 0 0; min-height: 1px; } .rp-bar.goal i { background: #4f8fe0; }
+.rp-bar small { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); font-size: 0.65rem; color: #8a91a3; white-space: nowrap; }
+.rp-goal { position: absolute; left: 0; right: 0; z-index: 1; border-top: 1px dashed #e08a4f; margin-bottom: 18px; pointer-events: none; }
+.rp-goal span { position: absolute; left: 0; top: -16px; background: #fffc; padding: 0 3px; font-size: 0.65rem; color: #c06a30; }
+.rp-list { list-style: none; margin: 0; padding: 0; } .rp-list li { display: grid; grid-template-columns: 56px 1fr 110px; align-items: center; gap: 8px; padding: 4px 0; }
+.rp-mix { background: #eef1f7; border-radius: 6px; height: 10px; overflow: hidden; } .rp-mix i { display: block; height: 100%; background: #4f8fe0; }
+.rp-list small { color: #6a7285; font-size: 0.75rem; text-align: right; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; } .rp-table th, .rp-table td { padding: 6px; border-bottom: 1px solid #eef1f7; text-align: center; }
+.rp-note { margin: 6px 0; } .rp-note small { display: block; color: #8a91a3; font-size: 0.72rem; }
+.rp footer { margin-top: 20px; font-size: 0.75rem; color: #8a91a3; }
+@media (max-width: 560px) { .rp-cards { grid-template-columns: repeat(2, 1fr); } }
+html:has(body.report-page) { overflow: auto; height: auto; }

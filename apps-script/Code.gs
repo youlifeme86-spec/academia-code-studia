@@ -236,8 +236,31 @@ function inbox_(a) {
       .map(function (r) { return { no: r.no, qid: r.qid, day: r.day, quest: r.quest, ok: r.state === '수락' }; }),
     letters: readRows_('공지편지').filter(function (r) { return mine(r) && r.date >= since; }).map(strip_),
     scores: readRows_('성적').filter(function (r) { return r.id === a.id; }).map(strip_),
+    board: classBoard_(a),
     serverDay: today_(),
   };
+}
+
+/**
+ * 반 랭킹 칠판: 모든 반의 이번 주(월요일부터) 공부 시간. 캐릭터 이름만 보내요 (진짜 이름·아이디 없음).
+ * test로 시작하는 계정은 다른 test 계정에게만 보여요. 멈춘 계정은 빠져요.
+ */
+function classBoard_(me) {
+  var today = today_(), p = today.split('-');
+  var dow = (new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay() + 6) % 7;   // 월 0 … 일 6
+  var monday = dayShift_(today, -dow), since = dayShift_(today, -DAILY_DAYS);
+  var meTest = /^test/.test(me.id), by = {};
+  readRows_('공부기록').forEach(function (r) {
+    if (!r.done || r.date < since) return;
+    var o = by[r.id] = by[r.id] || { week: 0, days: {} };
+    if (r.date >= monday) o.week += r.minutes;
+    o.days[r.date] = true;
+  });
+  return readRows_('계정').filter(function (a) { return a.active && (meTest || !/^test/.test(a.id)); }).map(function (a) {
+    var o = by[a.id] || { week: 0, days: {} }, streak = 0, d = o.days[today] ? today : dayShift_(today, -1);
+    while (o.days[d]) { streak++; d = dayShift_(d, -1); }
+    return { name: a.cname, title: a.title || '', group: a.group, week: o.week, streak: streak, me: a.id === me.id };
+  });
 }
 
 /**
@@ -306,7 +329,17 @@ function parentReport_(req) {
   var notes = readRows_('공지편지').filter(function (r) { return r.to === a.id && r.kind === '피드백'; }).slice(-3).map(function (r) { return { date: r.date, text: r.text }; });
   return { ok: true, report: { school: a.school, grade: a.grade, goal: a.goal, created: a.created, lastFinish: a.lastFinish, daily: dailyOf_(a.id, recordsByStudent_()),
     scores: readRows_('성적').filter(function (r) { return r.id === a.id && r.certified; }).map(function (r) { return { exam: r.exam, ko: r.ko, en: r.en, ma: r.ma, extra: r.extra }; }),
-    notes: notes } };
+    notes: notes, quests: questsOf_(a.id, 28) } };
+}
+
+/** 최근 n일 동안 선생님께 올린 인증 요청: {asked, ok, waiting}. */
+function questsOf_(id, n) {
+  var since = dayShift_(today_(), -n), q = { asked: 0, ok: 0, waiting: 0 };
+  readRows_('인증요청').forEach(function (r) {
+    if (r.id !== id || r.day < since) return;
+    q.asked++; if (r.state === '수락') q.ok++; if (r.state === '대기') q.waiting++;
+  });
+  return q;
 }
 
 // ---------------------------------------------------------------- 선생님 (관리 사이트)
