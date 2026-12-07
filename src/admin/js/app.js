@@ -1,7 +1,7 @@
 // 아카데미아 선생님 화면 (admin plan v2). Preview mode: works on example data kept in this browser.
 // When config.API_URL is set (server step), the same screens will read and write the Apps Script server.
 import { studentStatus, dayKey, weekKeys, daysAway, streak, patrolOrder, STATUS_RULES } from './status.js';
-import { kakaoText, entryNote } from './kakao.js';
+import { kakaoText, entryNote, consentRequest } from './kakao.js';
 import { makeMock, SUBJECTS } from './mock.js';
 import { CONFIG } from './config.js';
 import { api, SERVER } from './api.js';
@@ -333,14 +333,15 @@ class AdminApp {
   #newAccount() {
     const sel = (n) => `<select name="${n}"><option>중</option><option selected>고</option></select>`;
     return `<form class="card" data-form="create"><h2>한 명 만들기</h2>
-        <p class="small muted">보호자 동의를 먼저 받아 주세요. 동의한 날짜가 없으면 만들 수 없어요.</p>
-        <div class="row"><label>아이디 (영문 소문자·숫자 3~20자)<input name="id" pattern="[a-z0-9_]{3,20}" required></label>
-          <label>캐릭터 이름 (8자까지)<input name="cname" maxlength="8" required></label>
+        <p class="small muted">보호자 동의를 먼저 받아 주세요. 동의한 날짜가 없으면 만들 수 없어요.
+          <button type="button" class="ghost" data-act="consent">📋 보호자 초대 문구 복사 (동의 요청)</button></p>
+        <div class="row"><label>아이디 (영문 소문자·숫자 3~20자)<input name="id" pattern="[a-z0-9_]{3,20}" placeholder="예: moon01" required></label>
+          <label>캐릭터 이름 (8자까지)<input name="cname" maxlength="8" placeholder="예: 달빛궁수 (실명 말고)" required></label>
           <label>학교${sel('school')}</label><label>학년<select name="grade"><option>1</option><option>2</option><option>3</option></select></label>
           <label>반${groupSel(CLASS_GROUPS[0], 'name="group"')}</label>
           <label>하루 목표(분)<select name="goal">${[30, 60, 90, 120, 150, 180].map((m) => `<option ${m === 60 ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-          <label>보호자 동의일<input name="consent" type="date" required></label>
-          <label>비밀번호 (비우면 자동)<input name="pw" minlength="6"></label></div>
+          <label>보호자 동의일 (답장 받은 날)<input name="consent" type="date" required></label>
+          <label>비밀번호 (비우면 자동)<input name="pw" minlength="6" placeholder="6자 이상, 비우면 자동"></label></div>
         <div class="row end"><button class="primary">만들기</button></div></form>
       <form class="card" data-form="bulk"><h2>여러 명 한 번에</h2>
         <p class="small muted">한 줄에 한 명: 아이디, 캐릭터 이름, 중/고, 학년, 보호자 동의일(YYYY-MM-DD). 비밀번호는 자동으로 만들어요.</p>
@@ -369,6 +370,7 @@ class AdminApp {
       case 'logout': this.signedIn = false; this.render(); break;
       case 'reset': this.#reset(); break;
       case 'copyflash': this.copy(this.flash.text, this.flash.title); break;
+      case 'consent': this.copy(consentRequest({ link: this.link() }), '보호자 초대 문구'); break;
       case 'closeflash': this.flash = null; this.render(); break;
       case 'stamp': D.stamps[id + '|' + this.today()] = { k: v, msg: (this.notes[id] ?? '').trim() }; done(`${s.cname}에게 보냈어요`); break;
       case 'kakao': {
