@@ -467,3 +467,18 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 .qhelp { line-height: 1.9; }
 .qhelp .qtag { margin-left: 0; }
 .todo .go-fire { flex: none; align-self: center; }
+
+/* 나의 성장 card (기록 tab) and chapter heading (2026-12-07) */
+.growth { background: #1b2140; border: 2px solid #2f3a6a; border-radius: 12px; padding: 0.7rem 0.9rem; margin-bottom: 0.9rem; }
+.growth h3 { margin: 0 0 0.5rem; }
+.gstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; text-align: center; }
+.gstats b { display: block; font-size: 1.15rem; color: #ffe9a8; }
+.gstats small { color: var(--dim); font-size: 0.75rem; }
+.gbars { display: flex; gap: 6px; align-items: flex-end; height: 86px; margin: 0.6rem 0 0.2rem; }
+.gbar { flex: 1; height: 100%; display: flex; flex-direction: column-reverse; align-items: center; position: relative; }
+.gbar i { display: block; width: 70%; min-height: 3px; background: linear-gradient(#7fe3a0, #3a9f62); border-radius: 4px 4px 0 0; }
+.gbar small { position: absolute; bottom: -1.1rem; font-size: 0.65rem; color: var(--dim); }
+.gbar b { font-size: 0.65rem; color: #cfe; font-weight: 600; }
+.gbars + p { margin-top: 1.2rem; }
+.story-head { display: block; font-style: normal; font-size: 0.75rem; color: #9fd6ff; letter-spacing: 0.1em; margin-bottom: 0.2rem; }
+@media (max-width: 520px) { .gstats { grid-template-columns: repeat(2, 1fr); } }

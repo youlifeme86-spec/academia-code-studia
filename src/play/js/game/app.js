@@ -17,7 +17,7 @@ import { TUTORIAL, newTutorial, guideView, tutorialEvent, restartTutorial, ARRIV
 import { MASTER_QUESTS, homeworkQuests, remapStates, applyDecisions, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, completeByTimer, canAddSelf, SELF_HOW, SELF_MINUTES, newSelfQuest, selfProgress, completeSelfByTimer, questGauge, selfNeedsAccept } from '../core/dailyQuests.js';
 import { WEEKLY_BOSS, bossForRegion } from '../core/bosses.js';
 import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss, sumBonus } from '../core/gradeCave.js';
-import { newAttendance, canOpenGift, openGift, achievements, titlesOf, studyFeedback } from '../core/lab.js';
+import { newAttendance, canOpenGift, openGift, shieldReady, achievements, titlesOf, studyFeedback } from '../core/lab.js';
 import { NOTICES, UPDATES, PETS, DUNGEON_GUIDE, SAMPLE_FRIENDS } from './content.js';
 import { TIP_NPCS, tipFor, talkToNpc, NPC_BOND_MAX } from '../core/town.js';
 import { CLASS_GROUPS, SAMPLE_CLASSMATES, boardFor, buffOffer, buffReady, activeBuff, buffBonus, HATCHED_PETS, HATCH_MINUTES, STARTER_HATCH_MINUTES, hatchProgress } from '../core/town.js';
@@ -27,7 +27,9 @@ import { emoteAt, seraAt, chalkAt } from '../core/studyScene.js';
 import * as Art from './art.js';
 import { StudyAudio } from './audio.js';
 import { Music } from './music.js';
-import { playOpening } from './story.js';
+import { playOpening, playCards } from './story.js';
+import { newStoryState, takeChapter, chapterCards, chapterList, chapterOf } from '../core/chapters.js';
+import { newGrowth, recordDay, rollWeek, growthView } from '../core/growth.js';
 import { Ui, esc, bindActions } from './ui.js';
 import { World } from './world.js';
 
@@ -69,7 +71,8 @@ function freshSave() {
     masterLog: [], questState: MASTER_QUESTS.map(() => 0), selfQuests: [], expeditions: 0, inHouse: false, place: 'room',
     attendance: newAttendance(), exams: [], caveCleared: {}, trophies: [], treasures: [], messages: [], resetsToday: 0,
     weekMin: 0, classGroup: '국영수', masterBuff: null, nest: {}, pets: {}, npcs: {}, starterEgg: false, activePet: '', party: true,   // 12/2: blackboard, buff, nest, AI party
-    title: '', worn: { wing: -1, charm: -1 }, look: newLook(), tut: newTutorial(),   // tut = first-entry tutorial (core/tutorial.js)
+    title: '', worn: { wing: -1, charm: -1 }, look: newLook(), tut: newTutorial(), story: newStoryState(), growth: newGrowth(),   // story = chapter cards seen, growth = 나의 성장 history
+      // tut = first-entry tutorial (core/tutorial.js)
     // 칭호 id and worn cave treasures (indexes into treasures)
     owner: '', savedAt: 0, outbox: [], profile: null, inbox: null, questIds: MASTER_QUESTS.map((q) => q.id), decided: [],   // server sync (core/sync.js): whose save, study records not sent yet, what the teacher sent
     timer: { state: 'idle', subject: 2, minutes: 60, topic: '', elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: 0, finishGauge: 0, restLeft: 0 },
@@ -140,6 +143,8 @@ export class AcademiaApp {
     if (D.ledger.totalBySubject?.length !== SUBJECT_COUNT) D.ledger.totalBySubject = zeroSubjects();
     if (!Array.isArray(D.questIds)) D.questIds = MASTER_QUESTS.map((q) => q.id);
     if (!Array.isArray(D.decided)) D.decided = [];
+    if (!Array.isArray(D.story?.seen)) D.story = newStoryState();
+    D.growth = { ...newGrowth(), ...D.growth };
     D.selfQuests.forEach((q, i) => { if (!q.id) q.id = `s-old-${D.lastDay}-${i}`; });
     this.#refreshQuests();
     D.exploreRegion = Math.min(Math.max(1, D.exploreRegion), D.progress.unlockedRegion);
@@ -317,7 +322,7 @@ export class AcademiaApp {
   #rollDays() {
     const D = this.data;
     if (D.lastDay !== this.todayStr()) {
-      if (D.lastDay) Ledger.newDay(D.ledger);
+      if (D.lastDay) { recordDay(D.growth, D.lastDay, D.ledger.studiedToday, D.ledger.goalBonusGiven); Ledger.newDay(D.ledger); }
       D.resetsToday = 0;
       D.lastDay = this.todayStr();
       D.questState = []; D.questIds = [];
@@ -327,6 +332,7 @@ export class AcademiaApp {
     const w = this.week();
     if (w !== D.lastWeek) {
       if (D.lastWeek >= 0) { D.dungeonBroken = []; this.toast('새 주가 시작됐어요. 숲길 모양이 바뀌고 바위와 상자가 다시 생겼어요'); }
+      if (D.lastWeek >= 0 && rollWeek(D.growth, D.weekMin ?? 0)) this.#log(`주간 최고 기록 경신! 지난주 ${D.weekMin}분`);
       D.lastWeek = w; D.weekMin = 0;
     }
     this.save();
@@ -521,8 +527,11 @@ export class AcademiaApp {
   /** The east road start circle: pays the gauge and starts a field run. */
   startFieldFromTown() {
     if (!Ledger.trySpend(this.data.ledger, this.balance.exploreCost)) { this.toast(`게이지가 ${this.balance.exploreCost} 필요해요. 모닥불 앞에서 공부해서 채워 주세요!`); return; }
-    this.data.expeditions++; this.save();
-    this.world.startField(this.data.exploreRegion);
+    this.data.expeditions++;
+    const region = this.data.exploreRegion, cards = takeChapter(this.data.story, region, 'intro');
+    this.save();
+    if (cards) this.openChapter(region, 'intro', cards, () => this.world.startField(region));
+    else this.world.startField(region);
   }
 
   #startBoss(boss) {
@@ -538,6 +547,8 @@ export class AcademiaApp {
     for (const [id, n] of loot) addMat(D.loadout, id, n);
     if (defeated?.cave) { this.#caveCleared(defeated.cave); this.save(); return; }
     if (defeated) { if (defeated.weekly) onWeeklyBossDefeated(D.progress, this.week()); else onRegionBossDefeated(D.progress); }
+    const ending = defeated && !defeated.weekly ? takeChapter(D.story, defeated.region, 'ending') : null;
+    if (ending) setTimeout(() => this.openChapter(defeated.region, 'ending', ending), 400);   // after the world is back in town
     this.save(); this.sync();
   }
 
@@ -692,7 +703,7 @@ export class AcademiaApp {
         const can = canOpenGift(D.attendance, this.todayStr());
         body = `<div class="gift"><img src="${Art.chestSprite(!can).img.toDataURL()}" alt=""><div>
           <p>${can ? '오늘의 선물 상자가 도착했어요!' : '오늘 선물은 받았어요. 내일 또 와요.'}</p>
-          <p class="dim small">연속 출석 ${D.attendance.streak}일 · 총 ${D.attendance.total}번. 7일째에는 보스 정수가 들어 있어요.</p>
+          <p class="dim small">연속 출석 ${D.attendance.streak}일 · 총 ${D.attendance.total}번. 7일째에는 보스 정수가 들어 있어요. 연속 보호막 ${shieldReady(D.attendance, this.week()) ? '🛡 있음 (하루 빠져도 1주에 한 번 이어져요)' : '이번 주 사용함'}</p>
           <button class="primary" data-act="gift" ${can ? '' : 'disabled'}>상자 열기</button></div></div>`;
         break;
       }
@@ -743,11 +754,12 @@ export class AcademiaApp {
       ltab: (el) => { this.labTab = +el.dataset.v; redraw(); },
       // (-1 = the room picture)
       gift: () => {
-        const g = openGift(D.attendance, this.todayStr(), this.yesterdayStr());
+        const db = this.today(); db.setDate(db.getDate() - 2);
+        const g = openGift(D.attendance, this.todayStr(), this.yesterdayStr(), { dayBefore: `${db.getFullYear()}-${String(db.getMonth() + 1).padStart(2, '0')}-${String(db.getDate()).padStart(2, '0')}`, week: this.week() });
         if (!g) return;
         if (g.kind === 'gauge') D.ledger.gauge = Math.min(this.balance.gaugeCap, D.ledger.gauge + g.amount); else addMat(D.loadout, g.kind, g.amount);
         const what = g.kind === 'gauge' ? `포커스 게이지 +${g.amount}` : `${materialName(g.kind)} ${g.amount}개`;
-        this.#log(`출석 ${g.day}일째 선물: ${what}`); this.toast(`출석 ${g.day}일째! ${what}`); this.save(); redraw();
+        this.#log(`출석 ${g.day}일째 선물: ${what}`); this.toast(g.shield ? `어제 못 왔지만 연속 보호막이 지켜 줬어! 출석 ${g.day}일째, ${what}` : `출석 ${g.day}일째! ${what}`); this.save(); redraw();
       },
       fto: (el) => { this.friendTo = +el.dataset.v; redraw(); },
       msend: () => {
@@ -1284,6 +1296,34 @@ export class AcademiaApp {
     playOpening(this.ui, { hero: this.heroSheet(), partner: this.partnerSheet(), name: bodyOf(this.data.look).name, partnerName: partnerOf(this.data.look).name }, () => { this.storyOn = false; after?.(); });
   }
 
+  /** Plays one chapter part (intro when first entering a region's field, ending after the first region boss win, or a replay). */
+  openChapter(region, part, cards = chapterCards(region, part), after) {
+    if (!cards) { after?.(); return; }
+    this.storyOn = true;
+    const c = chapterOf(region);
+    playCards(this.ui, { hero: this.heroSheet(), partner: this.partnerSheet(), name: bodyOf(this.data.look).name, partnerName: partnerOf(this.data.look).name }, cards,
+      () => { this.storyOn = false; if (part === 'ending' && !after) this.toast(`${c.title} 완료! 기록 탭에서 다시 볼 수 있어요`); after?.(); },
+      { cutPrefix: `story/r${region}${part === 'intro' ? 'in' : 'end'}_`, head: `${c.title} · ${part === 'intro' ? '시작' : '끝'}`, end: part === 'intro' ? '눌러서 탐험 시작 ▸' : '눌러서 마을로 ▸' });
+  }
+
+  /** The 나의 성장 card numbers (compares the student only with their own past). */
+  growthNow() {
+    const D = this.data, recentDays = [];
+    for (let k = 6; k >= 1; k--) { const d = this.today(); d.setDate(d.getDate() - k); recentDays.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); }
+    return growthView(D.growth, { weekMin: D.weekMin ?? 0, todayMin: D.ledger.studiedToday, todayGoal: D.ledger.goalBonusGiven, recentDays });
+  }
+
+  #growthCard() {
+    const g = this.growthNow(), max = Math.max(30, ...g.bars);
+    const days = ['', '', '', '', '', '', '오늘'];
+    const bars = g.bars.map((m, i) => `<div class="gbar"><i style="height:${Math.round((m / max) * 100)}%"></i><small>${days[i] || ''}</small><b>${m || ''}</b></div>`).join('');
+    const diff = g.lastWeekMin || g.diff ? `<span class="${g.diff >= 0 ? 'ok' : 'wait'}">${g.diff >= 0 ? '+' : ''}${g.diff}분</span>` : '';
+    return `<div class="growth"><h3>나의 성장 <small class="info">비교 상대는 지난주의 나뿐이야</small></h3>
+      <div class="gstats"><div><b>${g.weekMin}분</b><small>이번 주 ${diff}</small></div><div><b>${g.lastWeekMin}분</b><small>지난주</small></div>
+        <div><b>${g.goalDays}일</b><small>최근 7일 목표 달성</small></div><div><b>${g.bestWeekMin}분</b><small>내 최고 주</small></div></div>
+      <div class="gbars">${bars}</div><p class="small">${esc(g.line)}</p></div>`;
+  }
+
   /** Name of the worn 칭호 ('' when none). */
   titleName() { const a = this.#achs().find((x) => x.id === this.data.title && x.done); return a ? a.title : ''; }
 
@@ -1442,7 +1482,9 @@ export class AcademiaApp {
 
   #logTab() {
     const log = this.data.masterLog.map((s) => `<li>${esc(s)}</li>`).join('');
-    return `<div class="row"><button class="chip" data-act="story">▶ 오프닝 스토리 다시 보기</button></div>
+    const chs = chapterList(this.data.story).map((c) => c.open ? `<button class="chip" data-act="chapter" data-v="${c.region}.${c.part}">▶ ${esc(c.label)}</button>` : `<button class="chip" disabled>🔒 ${esc(c.label)}</button>`).join('');
+    return `${this.#growthCard()}
+      <h3>이야기</h3><div class="row wrap"><button class="chip" data-act="story">▶ 오프닝</button>${chs}</div>
       <p class="dim small">처음 안내를 다시 보고 싶으면 <button class="chip" data-act="tutagain">튜토리얼 다시 보기</button></p>
       ${ONLINE && this.session ? `<p class="dim small">로그인: <b>${esc(this.data.profile?.cname ?? this.session.cname)}</b> (${esc(this.session.id)}) · 못 보낸 기록 ${this.data.outbox.length}개 <button class="chip" data-act="logout">로그아웃</button></p>` : ''}
       ${ONLINE && /^test/.test(this.session?.id ?? '') ? `<p class="dim small">테스트 계정: <button class="chip" data-act="testrestart">${this.restartSure ? '정말 처음부터? 한 번 더 누르기' : '게임을 처음부터 다시 (캐릭터 선택부터)'}</button></p>` : ''}
@@ -1473,6 +1515,7 @@ export class AcademiaApp {
       eslot: (el) => this.#slotPicker(el.dataset.v),
       looks: () => this.openLooks(false),
       story: () => this.openStory(),
+      chapter: (el) => { const [rg, part] = el.dataset.v.split('.'); this.openChapter(+rg, part); },
       title: (el) => {
         const a = this.#achs().find((x) => x.id === el.dataset.v);
         if (!a?.done) { this.toast(`아직 잠겨 있어요: ${a?.desc ?? ''}`); return; }
