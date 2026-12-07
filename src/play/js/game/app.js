@@ -28,7 +28,7 @@ import * as Art from './art.js';
 import { StudyAudio } from './audio.js';
 import { Music } from './music.js';
 import { playOpening, playCards, playTalk } from './story.js';
-import { fixStory, isBodyOpen, bodiesMetAt, markSeen, MEET_AT, meetLabel, takeCampfireTalk, addBondDay, bondList, BONDS, BOND_ACT_NEED, pagesFound, pageAt, LOST_PAGES } from '../core/storyline.js';
+import { fixStory, isBodyOpen, bodiesMetAt, markSeen, MEET_AT, meetLabel, takeCampfireTalk, addBondDay, bondList, BONDS, BOND_ACT_NEED, pagesFound, pageAt, LOST_PAGES, markBondSeen, bondRewards, bondRewardText, GUARDIANS, guardianHere, guardianLine } from '../core/storyline.js';
 import { newStoryState, takeChapter, chapterCards, chapterList, chapterOf, partKey } from '../core/chapters.js';
 import { newGrowth, recordDay, rollWeek, growthView } from '../core/growth.js';
 import { Ui, esc, bindActions } from './ui.js';
@@ -872,7 +872,7 @@ export class AcademiaApp {
     // earned trophies, cave treasures and titles stand on the empty cabinet's shelves
     let shelf = '';
     if (drawn && Art.homeHasShelves()) {
-      const items = [...D.trophies.map(() => 'trophy'), ...D.treasures.map((t) => this.#treasureInfo(t).icon), ...this.#achs().filter((a) => a.done).map(() => 'emblem')];
+      const items = [...bondRewards(D.story).keepsakes.map((k) => k.icon), ...D.trophies.map(() => 'trophy'), ...D.treasures.map((t) => this.#treasureInfo(t).icon), ...this.#achs().filter((a) => a.done).map(() => 'emblem')];   // 인연 장식 first
       shelf = items.slice(0, Art.SHELF_SLOTS.length).map((ic, i) => { const [x, y] = Art.SHELF_SLOTS[i]; return `<img class="shelf-item" src="${this.#iconUrl(ic)}" alt="" style="left:${x}%;top:${y}%">`; }).join('');
     }
     return `<div class="room"><img src="${url}" alt="아지트 방">${shelf}${spots}</div>
@@ -1360,13 +1360,33 @@ export class AcademiaApp {
     else bondMsg();
   }
 
-  /** Plays one 인연 act (from the 기록 tab). */
+  /** Plays one 인연 act (from the 기록 tab). The first time through gives its reward (칭호, 장식 or 발밑 빛). */
   openBond(id, act) {
     const a = BONDS[id]?.acts[act];
     if (!a) return;
     this.storyOn = true;
-    playCards(this.ui, this.storyCtx(), a.cards, () => { this.storyOn = false; }, { head: `${BONDS[id].name} 인연 · ${act + 1}막 ${a.title}`, end: '눌러서 닫기 ▸' });
+    playCards(this.ui, this.storyCtx(), a.cards, () => {
+      this.storyOn = false;
+      if (markBondSeen(this.data.story, id, act)) { this.save(); if (a.reward) this.toast(`인연 보상: ${bondRewardText(a.reward)}`); }
+      if (this.data.inHouse) this.renderHouse();
+    }, { head: `${BONDS[id].name} 인연 · ${act + 1}막 ${a.title}`, end: '눌러서 닫기 ▸' });
   }
+
+  /** True when a region guardian has come back to town (after its chapter ending). */
+  guardianHere(id) { return guardianHere(id, this.data.story); }
+
+  /** A guardian's data (name, sheet, scale, lines). */
+  guardian(id) { return GUARDIANS[id]; }
+
+  /** Talks with a guardian in town: one line a day in the talk box. */
+  openGuardian(id) {
+    const g = GUARDIANS[id]; if (!g) return;
+    this.storyOn = true;
+    playTalk(this.ui, this.storyCtx(), [{ who: g.name, face: g.sheet, text: guardianLine(id, this.dayNum()) }], () => { this.storyOn = false; this.world.popup = null; }, { head: g.title });
+  }
+
+  /** The glow colour under the student while they wear an agent whose 3막 they watched, or ''. */
+  heroAura() { return bondRewards(this.data.story).auras[this.data.look.body] ?? ''; }
 
   /** Shows one 잃어버린 페이지. */
   openPage(id) {
@@ -1399,8 +1419,9 @@ export class AcademiaApp {
 
   #achs() {
     const D = this.data;
-    return achievements({ totalMinutes: D.ledger.totalBySubject.reduce((a, b) => a + b, 0), crafted: D.loadout.owned.length, expeditions: D.expeditions, weeklyBossWeek: D.progress.weeklyBossWeek,
-      unlockedRegion: D.progress.unlockedRegion, caveCleared: Object.keys(D.caveCleared).length, trophies: D.trophies.length, attendanceTotal: D.attendance.total });
+    return [...achievements({ totalMinutes: D.ledger.totalBySubject.reduce((a, b) => a + b, 0), crafted: D.loadout.owned.length, expeditions: D.expeditions, weeklyBossWeek: D.progress.weeklyBossWeek,
+      unlockedRegion: D.progress.unlockedRegion, caveCleared: Object.keys(D.caveCleared).length, trophies: D.trophies.length, attendanceTotal: D.attendance.total }),
+      ...bondRewards(D.story).titles.map((t) => ({ id: t.id, name: `인연 · ${t.name}`, desc: t.desc, done: true, title: t.name }))];   // 인연 이야기 칭호
   }
 
   /** The hero picture: the Unity sheet's first idle frame when it is loaded, else the code-drawn one. */
@@ -1557,12 +1578,14 @@ export class AcademiaApp {
     const st = this.data.story;
     const chs = chapterList(st).map((c) => c.open ? `<button class="chip" data-act="chapter" data-v="${c.region}.${c.part}">▶ ${esc(c.label)}</button>` : `<button class="chip" disabled>🔒 ${esc(c.label)}</button>`).join('');
     const bonds = bondList(st).map((b) => `<div class="bond-row"><b>${esc(b.name)}</b> <small class="dim">${b.met ? `인연 ${b.bond}` : '아직 못 만났어요'}</small>
-      ${b.acts.map((a, i) => a.open ? `<button class="chip" data-act="bond" data-v="${b.id}.${i}">▶ ${i + 1}막 ${esc(a.title)}</button>` : `<button class="chip" disabled>🔒 ${i + 1}막 ${a.written ? `· 인연 ${a.need}` : '· 준비 중'}</button>`).join('')}</div>`).join('');
+      ${b.acts.map((a, i) => a.open ? `<button class="chip ${a.seen ? '' : 'new'}" data-act="bond" data-v="${b.id}.${i}" title="${esc(bondRewardText(a.reward))}">${a.seen ? '▶' : '✨ 새'} ${i + 1}막 ${esc(a.title)}</button>` : `<button class="chip" disabled title="${esc(bondRewardText(a.reward))}">🔒 ${i + 1}막 ${a.written ? `· 인연 ${a.need}` : '· 준비 중'}</button>`).join('')}</div>`).join('');
+    const rw = bondRewards(st), got = [...rw.titles.map((t) => `칭호 [${t.name}]`), ...rw.keepsakes.map((k) => `장식 「${k.name}」`)].join(' · ');
     const found = pagesFound(st).map((p) => p.id);
     const pages = LOST_PAGES.map((p) => found.includes(p.id) ? `<button class="chip" data-act="page" data-v="${p.id}">📜 ${esc(p.title)}</button>` : '<button class="chip" disabled>📜 ?</button>').join('');
     return `${this.#growthCard()}
       <h3>메인 이야기</h3><div class="row wrap"><button class="chip" data-act="story">▶ 오프닝</button>${chs}</div>
-      <h3>인연 이야기 <small class="info">그 요원이 AI 동료로 함께한 날 목표를 채우면 인연 +1 (하루 한 번)</small></h3>${bonds}
+      <h3>인연 이야기 <small class="info">그 요원이 AI 동료로 함께한 날 목표를 채우면 인연 +1 (하루 한 번). 1막 칭호, 2막 아지트 장식, 3막 칭호 + 그 요원 외형일 때 발밑 빛</small></h3>${bonds}
+      ${got ? `<p class="dim small">받은 인연 보상: ${esc(got)}</p>` : ''}
       <h3>잃어버린 페이지 <small class="info">${found.length} / ${LOST_PAGES.length}</small></h3><div class="row wrap">${pages}</div>
       <p class="dim small">처음 안내를 다시 보고 싶으면 <button class="chip" data-act="tutagain">튜토리얼 다시 보기</button></p>
       ${ONLINE && this.session ? `<p class="dim small">로그인: <b>${esc(this.data.profile?.cname ?? this.session.cname)}</b> (${esc(this.session.id)}) · 못 보낸 기록 ${this.data.outbox.length}개 <button class="chip" data-act="logout">로그아웃</button></p>` : ''}

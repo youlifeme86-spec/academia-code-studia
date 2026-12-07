@@ -82,3 +82,54 @@ describe('today party', () => {
     }
   });
 });
+
+import { markBondSeen, bondRewards, bondRewardText, BONDS, GUARDIANS, guardianHere, guardianLine } from '../../src/play/js/core/storyline.js';
+import { generateTown } from '../../src/play/js/core/maps.js';
+
+describe('bond acts 2-3 and rewards (story step 2)', () => {
+  it('강도윤 and 로키 have all three acts with a reward each', () => {
+    for (const id of ['kang_doyun', 'loki']) {
+      expect(BONDS[id].acts).toHaveLength(3);
+      expect(BONDS[id].acts.map((a) => Object.keys(a.reward))).toEqual([['title'], ['keepsake'], ['title', 'aura']]);
+      for (const a of BONDS[id].acts) for (const c of a.cards) expect(c.text.length).toBeGreaterThan(5);
+    }
+  });
+  it('rewards count only after the act was watched, once', () => {
+    const st = newStoryState();
+    expect(bondRewards(st)).toEqual({ titles: [], keepsakes: [], auras: {} });
+    expect(markBondSeen(st, 'kang_doyun', 0)).toBe(true);
+    expect(markBondSeen(st, 'kang_doyun', 0)).toBe(false);
+    markBondSeen(st, 'kang_doyun', 1); markBondSeen(st, 'kang_doyun', 2);
+    const r = bondRewards(st);
+    expect(r.titles.map((t) => t.name)).toEqual(['성벽의 이웃', '교대 보초']);
+    expect(r.keepsakes.map((k) => k.name)).toEqual(['낙서된 방패']);
+    expect(r.auras.kang_doyun).toMatch(/^#/);
+    expect(bondRewardText(BONDS.loki.acts[1].reward)).toBe('아지트 장식 「질문 상자」');
+  });
+  it('acts 2 and 3 open at 인연 6 and 10', () => {
+    const st = newStoryState();
+    takeChapter(st, 2, 'intro');
+    let opened = [];
+    for (let d = 1; d <= 10; d++) opened = opened.concat(addBondDay(st, ['kang_doyun'], d));
+    expect(opened).toEqual([{ id: 'kang_doyun', act: 0 }, { id: 'kang_doyun', act: 1 }, { id: 'kang_doyun', act: 2 }]);
+  });
+});
+
+describe('guardians back in town', () => {
+  it('appear only after their chapter ends', () => {
+    const st = newStoryState();
+    expect(guardianHere('guard_warden', st)).toBe(false);
+    takeChapter(st, 1, 'ending');
+    expect(guardianHere('guard_warden', st)).toBe(true);
+    expect(guardianHere('guard_chronos', st)).toBe(false);
+    expect(guardianLine('guard_chronos', 3)).toBe(GUARDIANS.guard_chronos.lines[3]);
+  });
+  it('stand on free town cells', () => {
+    const g = generateTown();
+    for (const id of Object.keys(GUARDIANS)) {
+      const s = g.spots.find((x) => x.id === id);
+      expect(s?.guard).toBe(true);
+      expect(g.spots.filter((o) => o !== s && Math.abs(o.x - s.x) + Math.abs(o.y - s.y) < 2)).toEqual([]);
+    }
+  });
+});

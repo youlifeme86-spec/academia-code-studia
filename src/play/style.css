@@ -528,3 +528,4 @@ html:has(body.report-page) { overflow: auto; height: auto; }
 .page-text { font-size: 1.05rem; line-height: 1.7; white-space: pre-line; }
 .lk-body.lock img { filter: brightness(0) opacity(0.45); }
 .lk-body.lock small { color: var(--dim); }
+.chip.new { background: #ffd24a; color: #2a1a00; font-weight: 700; }

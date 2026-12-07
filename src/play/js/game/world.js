@@ -256,6 +256,7 @@ export class World {
     let best = null, bd = range;
     for (const v of this.spotViews) {
       if (v.spot.id === 'campfire' && this.mode !== 'town') continue;
+      if (v.spot.guard && !this.app.guardianHere(v.spot.id)) continue;
       const d = this.player.dist(v.spot.x + 0.5, v.spot.y + 0.5);
       if (d < bd) { bd = d; best = v; }
     }
@@ -323,6 +324,7 @@ export class World {
       case 'villager': this.#talk(v, VILLAGER_LINES[Math.floor(this.animT * 7) % VILLAGER_LINES.length]); return true;
       case 'npc_lua': case 'npc_toby': this.popup = 'npc'; this.#releaseInput(); this.app.openNpc(s.id); return true;
       case 'board': this.app.openBoard(); return true;
+      case 'guard_warden': case 'guard_chronos': this.popup = 'npc'; this.#releaseInput(); this.app.openGuardian(s.id); return true;
       case 'nest': this.app.openNest(); return true;
       case 'save': this.app.save(); this.app.toast('저장했어요! 이 브라우저에 오늘까지의 기록이 안전하게 남아요'); this.#float(s.x + 0.5, s.y + 2.2, '저장 완료', '#7dffb0'); return true;
       default: break;
@@ -826,9 +828,9 @@ export class World {
   }
 
   /** Draws a frame of a Unity-exported sheet with its feet at (x, y). */
-  #sheetSprite(sheet, anim, x, y, faceLeft, alpha, t = this.animT, filter = '') {
+  #sheetSprite(sheet, anim, x, y, faceLeft, alpha, t = this.animT, filter = '', scale = 1) {
     const r = frameRect(sheet, anim, t); if (!r) return;
-    const m = sheet.meta, size = m.frameWorld * (m.scale ?? SHEET_SCALE) * this.ts, [sx, sy] = this.#toScreen(x, y), ctx = this.ctx;
+    const m = sheet.meta, size = m.frameWorld * (m.scale ?? SHEET_SCALE) * this.ts * scale, [sx, sy] = this.#toScreen(x, y), ctx = this.ctx;
     const flip = m.facesLeft ? !faceLeft : faceLeft;
     ctx.save(); ctx.globalAlpha = alpha; if (filter) ctx.filter = filter;
     if (flip) { ctx.translate(sx, 0); ctx.scale(-1, 1); ctx.translate(-sx, 0); }
@@ -867,6 +869,13 @@ export class World {
       if (s.npc && s.id === 'villager' && sheets.villager_baker) {
         const vb = sheets.villager_baker;
         add(s.y + 0.5, () => { this.#sprite(Art.shadowBlob(), s.x + 0.5, s.y + 0.1); this.#sheetSprite(vb, 'idle', s.x + 0.5, s.y + 0.05, this.player.x < s.x + 0.5, 1, this.animT); });
+        continue;
+      }
+      if (s.guard) {
+        // a region guardian back in town: its boss sheet, small, swaying slowly and facing the student
+        if (!this.app.guardianHere(s.id)) continue;
+        const g = this.app.guardian(s.id), sh = sheets[g.sheet], x = s.x + 0.5, left = this.player.x < x;
+        add(s.y + 0.5, () => { this.#sprite(Art.shadowBlob(), x, s.y + 0.1); if (sh) this.#sheetSprite(sh, 'idle', x, s.y + 0.05, left, 1, this.animT, '', g.scale); else this.#sprite(Art.npc(4), x, s.y + 0.05, left); });
         continue;
       }
       if (TIP_NPCS[s.id]) {
@@ -949,6 +958,11 @@ export class World {
     add(p.y, () => {
       const hero = this.app.heroSheet();   // the picked body + hair colour (sprite-gen); SPUM export or code art as fallbacks
       const gen = !!hero && hero !== sheets.player;   // sprite-gen heroes stand on a shadow and are drawn empty-handed
+      const aura = this.app.heroAura?.();   // 인연 3막 reward: a soft glow while wearing that agent's look
+      if (aura) { const [ax, ay] = this.#toScreen(p.x, p.y - 0.45), k = this.ts, pulse = 0.75 + 0.25 * Math.sin(this.animT * 3);
+        ctx.save(); ctx.globalAlpha = pulse; const gr = ctx.createRadialGradient(ax, ay, 0, ax, ay, k * 1.1); gr.addColorStop(0, aura); gr.addColorStop(0.6, aura + '88'); gr.addColorStop(1, 'transparent');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(ax, ay, k * 1.1, k * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = aura; ctx.lineWidth = Math.max(1.5, k * 0.06); ctx.beginPath(); ctx.ellipse(ax, ay, k * 0.75 * pulse, k * 0.32 * pulse, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
       if (!hero) this.#sprite(Art.shadowBlob(), p.x, p.y - 0.4);
       else if (gen) this.#sprite(Art.shadowBlob(), p.x, p.y - 0.45);
       const frame = this.moving && Math.floor(this.animT * 8) % 2 === 1 ? 1 : 0;
@@ -1033,7 +1047,8 @@ export class World {
       const s = v.spot;
       if (s.id === 'campfire') { label(s.x + 0.5, s.y + 1.7, '스터디 공간', '#ffe9a8'); continue; }
       if (s.id.startsWith('altar') && v.used) continue;
-      const hgt = s.npc ? 1.9 : s.id === 'house' ? 5.6 : s.id === 'lab' ? 6.2 : s.id === 'cave' ? 3.6 : s.id === 'board' ? 2.4 : s.id === 'save' ? 1.9 : s.id === 'nest' ? 3.4 : 1.4;
+      if (s.guard && !this.app.guardianHere(s.id)) continue;
+      const hgt = s.guard ? 2.4 : s.npc ? 1.9 : s.id === 'house' ? 5.6 : s.id === 'lab' ? 6.2 : s.id === 'cave' ? 3.6 : s.id === 'board' ? 2.4 : s.id === 'save' ? 1.9 : s.id === 'nest' ? 3.4 : 1.4;
       let mark = '';
       if (s.npc && this.mode === 'field') { const q = this.questBook.for(s.id); mark = !q ? '! ' : q.state === 2 ? '✓ ' : '… '; }
       label(s.x + 0.5, s.y + hgt, mark + s.label, s.npc ? (mark === '! ' ? '#ffe07a' : '#fffbe6') : '#fff2bf');
