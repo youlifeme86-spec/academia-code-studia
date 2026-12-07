@@ -262,6 +262,9 @@ export class World {
     return best;
   }
 
+  /** The spot the player could talk to or use right now (id), or ''. */
+  nearSpotId() { return this.#nearestSpot(1.6)?.spot.id ?? ''; }
+
   /** Tiles from the player to a town spot (Infinity when that spot is not on this map). */
   spotDistance(id) {
     const v = this.spotViews.find((x) => x.spot.id === id);
@@ -1034,7 +1037,8 @@ export class World {
     if (this.inRun) for (const m of this.party ?? []) if (m.b) label(m.b.x, m.b.y + 1.25, m.body.name.split(' ')[0] + ' · AI', '#bfe3ff');
     for (const v of this.spotViews) {
       const s = v.spot;
-      if (s.id === 'campfire' || (s.id.startsWith('altar') && v.used)) continue;
+      if (s.id === 'campfire') { label(s.x + 0.5, s.y + 1.7, '스터디 공간', '#ffe9a8'); continue; }
+      if (s.id.startsWith('altar') && v.used) continue;
       const hgt = s.npc ? 1.9 : s.id === 'house' ? 5.6 : s.id === 'lab' ? 6.2 : s.id === 'cave' ? 3.6 : s.id === 'board' ? 2.4 : s.id === 'save' ? 1.9 : s.id === 'nest' ? 3.4 : 1.4;
       let mark = '';
       if (s.npc && this.mode === 'field') { const q = this.questBook.for(s.id); mark = !q ? '! ' : q.state === 2 ? '✓ ' : '… '; }

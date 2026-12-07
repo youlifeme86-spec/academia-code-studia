@@ -459,3 +459,11 @@ em.plus { color: #5df06a; font-style: normal; font-weight: bold; }
 #house .room .spot.pulse { outline: 4px solid #ffd84a; outline-offset: 2px; border-radius: 10px; animation: guide-pulse 0.9s ease-in-out infinite; background: rgba(255, 216, 74, 0.28); }
 #house .room .spot.pulse span { opacity: 1; background: #ffd84a; color: #241c00; }
 @keyframes guide-pulse { 50% { outline-color: rgba(255, 216, 74, 0.25); box-shadow: 0 0 18px rgba(255, 216, 74, 0.8); } }
+/* homework tags: how each one is finished (user 2026-12-07) */
+.qtag { display: inline-block; font-size: 0.68rem; font-weight: 700; padding: 0.05rem 0.4rem; border-radius: 0.5rem; margin-left: 0.3rem; vertical-align: middle; white-space: nowrap; }
+.qtag.now { background: #1f6b45; color: #c9ffe0; }
+.qtag.teacher { background: #6b5a1f; color: #fff1c2; }
+.qtag.timer { background: #1f4a7a; color: #cfe6ff; }
+.qhelp { line-height: 1.9; }
+.qhelp .qtag { margin-left: 0; }
+.todo .go-fire { flex: none; align-self: center; }

@@ -22,7 +22,7 @@ export const TUTORIAL = Object.freeze([
   { id: 'books', where: 'house', spot: 'books', ask: '도감 책장을 눌러 봐.', explain: '도감에는 펫, 장비, 보물, 던전 가이드가 있어. 아직 못 본 건 ?로 보여.' },
   { id: 'calendar', where: 'house', spot: 'calendar', ask: '마지막으로 달력을 눌러 봐.', explain: '기록에는 공부한 날과 시간이 쌓여. 로그아웃도 여기서 해.' },
   { id: 'out', where: 'house', on: 'leave', ask: '방 구경 끝! 위쪽 [마을로 나가기]를 눌러 밖으로 나가 보자.' },
-  { id: 'campfire', where: 'town', target: 'campfire', ask: '화살표를 따라 마을 가운데 모닥불로 가 봐.', explain: '모닥불에서 공부 타이머를 켜. 30·60·90분 중에 골라 공부하면 1분이 게이지 1이 돼. 중간에 일어나면 처음부터니까 끝까지 해 보자!' },
+  { id: 'campfire', where: 'town', target: 'campfire', ask: '화살표를 따라 마을 가운데 모닥불(스터디 공간)로 가 봐.', explain: '모닥불 스터디 공간에서 공부 타이머를 켜. 30·60·90분 중에 골라 공부하면 1분이 게이지 1이 돼. 중간에 일어나면 처음부터니까 끝까지 해 보자!' },
   { id: 'nest', where: 'town', target: 'nest', ask: '다음은 펫 둥지야. 화살표를 따라가 봐.', explain: '알을 둥지에 넣어 두면 네가 공부할수록 따뜻해져서 태어나. 밥 주고 놀아 주면 펫이 자라.' },
   { id: 'lab', where: 'town', target: 'lab', ask: '이번엔 스터디코드 연구소! 내가 있는 곳이야.', explain: '연구소에서는 선생님 공지와 편지, 도장, 출석 선물, 랭킹을 볼 수 있어. 자주 들러 줘!' },
   { id: 'road', where: 'town', target: 'gate_east', ask: '마지막! 오른쪽 길 끝으로 가 봐.', explain: '게이지가 30 모이면 여기서 숲길 탐험을 떠나. 몬스터를 잡고 재료를 모아 장비를 만들자. 튜토리얼 끝, 화이팅!' },

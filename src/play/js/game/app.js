@@ -361,7 +361,7 @@ export class AcademiaApp {
     if (e.type === 'skip') this.toast('튜토리얼을 건너뛰었어요. 아지트 [기록]에서 다시 볼 수 있어요');
     else if (D.tut.done) this.toast('튜토리얼 완료! 이제 모닥불에서 공부를 시작해 봐');
     if (wasExplaining && D.inHouse && D.place !== 'fire') this.tab = 0;   // back to the room for the next piece of furniture
-    this.guideKey = '';
+    this.guideKey = null;
     this.renderHouse();
   }
 
@@ -375,6 +375,8 @@ export class AcademiaApp {
       else { this.#tut({ type: 'near', id: view.target }); view = guideView(D.tut, place); }
     }
     if (this.world) this.world.guideTarget = view && place === 'town' ? view.target : '';
+    // standing by an NPC or a building that is not the guide's target: step the bubble aside so it does not get in the way
+    if (view && place === 'town') { const near = this.world.nearSpotId(); if (near && near !== view.target) view = null; }
     const key = view ? `${D.tut.step}.${D.tut.phase}.${place}` : '';
     if (key === this.guideKey) return;
     this.guideKey = key;
@@ -852,20 +854,23 @@ export class AcademiaApp {
     const D = this.data, L = D.ledger, b = this.balance;
     const subjChips = (cur, act) => Array.from({ length: SUBJECT_COUNT }, (_, i) => `<button class="chip ${cur === i ? 'on' : ''}" data-act="${act}" data-v="${i}">${subjectName(i)}</button>`).join('');
     // a checkbox row: box (tappable when the student checks it), title, how it is checked, and an optional delete
-    const row = ({ st, title, how, act, v, canTick, del }) => `<div class="todo ${st === 2 ? 'done' : ''}">
+    // tag = how this one is finished, so the student knows at a glance (user 2026-12-07)
+    const tagOf = (q, timer) => (timer ? '<span class="qtag timer">⏱ 타이머 숙제</span>' : q.needsAccept ? '<span class="qtag teacher">체크 → 선생님 확인</span>' : '<span class="qtag now">체크하면 바로 완료</span>');
+    const row = ({ st, title, how, act, v, canTick, del, tag, go }) => `<div class="todo ${st === 2 ? 'done' : ''}">
         <button class="chk ${st === 2 ? 'on' : st === 1 ? 'wait' : ''}" ${canTick && st === 0 ? `data-act="${act}" data-v="${v}"` : 'disabled'} aria-label="완료 표시">${st === 2 ? '✓' : st === 1 ? '…' : ''}</button>
-        <div class="tx"><b>${esc(title)}</b><small>${how}</small></div>
+        <div class="tx"><b>${esc(title)} ${st === 0 ? tag : ''}</b><small>${how}</small></div>
+        ${st === 0 && go ? `<button class="chip small go-fire" data-act="gofire" data-v="${go}">모닥불로 가기 →</button>` : ''}
         ${del ? `<button class="del" data-act="sdel" data-v="${v}" aria-label="삭제">삭제</button>` : ''}</div>`;
     const doneHow = (q) => (q.needsAccept ? `다 하면 체크 → 선생님이 확인하면 게이지 +${questGauge(q, b)}` : `다 하면 체크 → 바로 게이지 +${questGauge(q, b)}`);
     const quests = this.quests.map((q, i) => {
       const st = D.questState[i], timer = byTimer(q);
       const how = st === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, L.todayBySubject[q.subject])}/${q.minutes}분 · 모닥불에서 하면 자동 체크 · 보너스 +${questGauge(q, b)}` : doneHow(q);
-      return row({ st, title: q.title, how, act: 'qproof', v: i, canTick: !timer });
+      return row({ st, title: q.title, how, act: 'qproof', v: i, canTick: !timer, tag: tagOf(q, timer), go: timer ? `${q.subject}.${Math.max(0, q.minutes - L.todayBySubject[q.subject])}` : '' });
     }).join('');
     const selfs = D.selfQuests.map((q, i) => {
       const timer = q.how === 'timer';
       const how = q.state === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, selfProgress(q, L.todayBySubject))}/${q.minutes}분 · 모닥불에서 하면 자동 체크 · 보너스 +${questGauge(q, b)}` : doneHow(q);
-      return row({ st: q.state, title: q.title, how, act: 'sproof', v: i, canTick: !timer, del: q.state === 0 });
+      return row({ st: q.state, title: q.title, how, act: 'sproof', v: i, canTick: !timer, del: q.state === 0, tag: tagOf(q, timer), go: timer ? `${q.subject}.${Math.max(0, q.minutes - selfProgress(q, L.todayBySubject))}` : '' });
     }).join('');
     const editing = !Ledger.hasGoal(L) || this.goalEdit;
     const goal = editing
@@ -886,7 +891,9 @@ export class AcademiaApp {
       : '<button class="chip add" data-act="sopen">＋ 셀프 퀘스트 새로 만들기</button>';
     return `
       <div class="todo-card"><h3>오늘의 목표</h3>${goal}<p class="info small">공부 타이머는 마을 가운데 모닥불 앞에서 시작해요.</p></div>
-      <div class="todo-card"><h3>오늘의 숙제 <small class="info">선생님이 준 숙제 · 끝내면 게이지</small></h3>${quests}</div>
+      <div class="todo-card"><h3>오늘의 숙제 <small class="info">선생님이 준 숙제 · 끝내면 게이지</small></h3>
+        <p class="dim small qhelp"><span class="qtag now">체크하면 바로 완료</span> 다 하고 네모를 눌러 · <span class="qtag teacher">체크 → 선생님 확인</span> 누르면 선생님께 가고, 확인되면 게이지 · <span class="qtag timer">⏱ 타이머 숙제</span> 체크 대신 모닥불에서 그 과목 타이머를 하면 저절로 완료</p>
+        ${quests || '<p class="dim small">오늘은 숙제가 없어요.</p>'}</div>
       <div class="todo-card"><h3>셀프 퀘스트 <small class="info">내가 정하는 공부 · ${D.selfQuests.length}/${MAX_SELF_PER_DAY}</small></h3>
         ${selfs || '<p class="dim small">아직 없어요.</p>'}${form}</div>`;
   }
@@ -1436,7 +1443,7 @@ export class AcademiaApp {
     };
     return {
       logout: () => this.logout(),
-      tutagain: () => { restartTutorial(this.data.tut ??= newTutorial()); tutorialEvent(this.data.tut, { type: 'enter' }); this.save(); this.tab = 0; this.guideKey = ''; this.renderHouse(); this.toast('튜토리얼을 처음부터 다시 볼게요'); },
+      tutagain: () => { restartTutorial(this.data.tut ??= newTutorial()); tutorialEvent(this.data.tut, { type: 'enter' }); this.save(); this.tab = 0; this.guideKey = null; this.renderHouse(); this.toast('튜토리얼을 처음부터 다시 볼게요'); },
       leave: () => {
         if (t.state === 'rest') { t.state = 'idle'; t.restLeft = 0; this.#leaveHouse(); }
         else if (D.place === 'fire' && (t.state === 'running' || t.state === 'paused')) this.#confirmPopup(true);
@@ -1466,6 +1473,11 @@ export class AcademiaApp {
         r();
       },
       tsubj: (el) => { if (t.subject !== +el.dataset.v) t.topic = ''; t.subject = +el.dataset.v; r(); },
+      gofire: (el) => {   // a timer homework: preset its subject and minutes and sit down at the campfire
+        const [subj, left] = el.dataset.v.split('.').map(Number);
+        if (t.state === 'idle') { t.subject = subj; t.minutes = b.timerChoices.find((m) => m >= left) ?? b.timerChoices[b.timerChoices.length - 1]; }
+        this.save(); this.enterFocus(); this.toast(`${subjectName(subj)} 타이머를 맞춰 뒀어. 시작을 눌러!`);
+      },
       tmin: (el) => { this.#keepTopic(); t.minutes = +el.dataset.v; r(); },
       ttopic: (el) => { t.topic = t.topic === el.dataset.v ? '' : el.dataset.v; r(); },
       start: () => { this.#keepTopic(); this.restOffer = false; this.#startTimer(); },
