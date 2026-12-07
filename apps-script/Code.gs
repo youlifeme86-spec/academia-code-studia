@@ -42,7 +42,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('아카데미아')
     .addItem('처음 설치', 'setupMenu')
     .addItem('선생님 비밀번호 바꾸기', 'changeAdminPasswordMenu')
-    .addItem('test01 비밀번호 새로 만들기', 'resetTestPasswordMenu')
+    .addItem('test01 비밀번호 정하기', 'resetTestPasswordMenu')
     .addToUi();
 }
 
@@ -71,10 +71,15 @@ function changeAdminPasswordMenu() {
   if (pw) { setAdminPassword_(pw); SpreadsheetApp.getUi().alert('바꿨어요. 관리 사이트에 다시 로그인해 주세요.'); }
 }
 
-/** [test01 비밀번호 새로 만들기] */
+/** [test01 비밀번호 정하기]: 직접 쓰면(4자 이상) 그걸로, 비워 두면 자동으로 만들어요. 테스트 계정만 짧은 비밀번호를 허용해요. */
 function resetTestPasswordMenu() {
-  var r = newPassword_('test01');
-  SpreadsheetApp.getUi().alert(r ? 'test01 새 비밀번호: ' + r : 'test01 계정이 없어요. [처음 설치]를 먼저 눌러 주세요.');
+  var ui = SpreadsheetApp.getUi();
+  var a = ui.prompt('아카데미아', 'test01 새 비밀번호 (4자 이상). 비워 두고 확인을 누르면 자동으로 만들어요.', ui.ButtonSet.OK_CANCEL);
+  if (a.getSelectedButton() !== ui.Button.OK) return;
+  var want = String(a.getResponseText() || '').trim();
+  if (want && want.length < 4) { ui.alert('4자 이상으로 다시 해 주세요.'); return; }
+  var r = newPassword_('test01', want);
+  ui.alert(r ? 'test01 새 비밀번호: ' + r : 'test01 계정이 없어요. [처음 설치]를 먼저 눌러 주세요.');
 }
 
 function askPassword_(ui, text) {
@@ -426,10 +431,10 @@ function createStudent_(s) {
 }
 
 /** 새 비밀번호를 만들고, 예전 로그인(토큰)을 끊어요. */
-function newPassword_(id) {
+function newPassword_(id, want) {
   var acc = findAccount_(id);
   if (!acc) return '';
-  var pw = randomPw_();
+  var pw = (want && /^test/.test(id)) ? String(want) : randomPw_();
   acc.salt = Utilities.getUuid(); acc.hash = hash_(acc.salt, pw); acc.token = '';
   writeRow_('계정', acc);
   return pw;

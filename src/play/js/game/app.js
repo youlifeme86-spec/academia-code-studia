@@ -13,6 +13,7 @@ import { pickSave, makeRecord, summaryOf, mergeExams, STAMP_LABELS } from '../co
 import { CLOTH_SLOTS, closetOf, clothesFor, isUnlocked, worn, clothesBonus, nextUnlock } from '../core/outfits.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { perkName } from '../core/perks.js';
+import { TUTORIAL, newTutorial, guideView, tutorialEvent, restartTutorial, ARRIVE_DIST, GUIDE_NAME } from '../core/tutorial.js';
 import { MASTER_QUESTS, homeworkQuests, remapStates, applyDecisions, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, completeByTimer, canAddSelf, SELF_HOW, SELF_MINUTES, newSelfQuest, selfProgress, completeSelfByTimer, questGauge, selfNeedsAccept } from '../core/dailyQuests.js';
 import { WEEKLY_BOSS, bossForRegion } from '../core/bosses.js';
 import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss, sumBonus } from '../core/gradeCave.js';
@@ -35,6 +36,7 @@ const UNDERSTAND = ['완벽', '대충', '모르겠음'];
 const WEEK0 = Date.UTC(2026, 0, 5);   // a Monday
 /** Name of the student's house (town label and room title). */
 export const HOME_NAME = '나의 아지트';
+const TUT_TOTAL = TUTORIAL.length;
 const ROOM_TABS = ['방', '오늘 할 일', '작업대', '가방', '트로피', '도감', '기록'];
 const SPOT_TAB = { desk: 1, bench: 2, chest: 3, shelf: 4, books: 5, pet: 5, calendar: 6 };
 const TIER_KEY = { 레어: 'rare', 에픽: 'epic', 레전드: 'legend', 준레어: 'semi' };
@@ -67,7 +69,8 @@ function freshSave() {
     masterLog: [], questState: MASTER_QUESTS.map(() => 0), selfQuests: [], expeditions: 0, inHouse: false, place: 'room',
     attendance: newAttendance(), exams: [], caveCleared: {}, trophies: [], treasures: [], messages: [], resetsToday: 0,
     weekMin: 0, classGroup: '국영수', masterBuff: null, nest: {}, pets: {}, npcs: {}, starterEgg: false, activePet: '', party: true,   // 12/2: blackboard, buff, nest, AI party
-    title: '', worn: { wing: -1, charm: -1 }, look: newLook(), // 칭호 id and worn cave treasures (indexes into treasures)
+    title: '', worn: { wing: -1, charm: -1 }, look: newLook(), tut: newTutorial(),   // tut = first-entry tutorial (core/tutorial.js)
+    // 칭호 id and worn cave treasures (indexes into treasures)
     owner: '', savedAt: 0, outbox: [], profile: null, inbox: null, questIds: MASTER_QUESTS.map((q) => q.id), decided: [],   // server sync (core/sync.js): whose save, study records not sent yet, what the teacher sent
     timer: { state: 'idle', subject: 2, minutes: 60, topic: '', elapsed: 0, paused: 0, pauses: 0, away: 0, lastTick: 0, finishGauge: 0, restLeft: 0 },
   };
@@ -93,6 +96,9 @@ export class AcademiaApp {
     if (this.data.ledger.goalMinutes > 0) this.goalDraft = this.data.ledger.goalMinutes;
     bindActions(els.house, () => this.houseActions);
     els.toolsBtn.hidden = !this.showTools;
+    // tutorial guide bubble (above the world and the 아지트, below cards)
+    this.guideEl = document.createElement('div'); this.guideEl.id = 'guide'; this.guideEl.hidden = true; document.body.appendChild(this.guideEl);
+    this.guideEl.addEventListener('click', (e) => { const a = e.target.closest('[data-g]')?.dataset.g; if (a) this.#tut({ type: a }); });
     // background music: starts on the first tap (iPhone rule), toggled with the ♪ button
     document.addEventListener('pointerdown', () => this.music.unlock(), { capture: true });
     if (els.musicBtn) {
@@ -333,6 +339,53 @@ export class AcademiaApp {
     this.music.set(ts === 'running' ? null : this.storyOn ? 'opening' : this.data.inHouse ? 'home' : mode === 'boss' ? 'boss' : mode === 'field' ? 'field' : 'town');
     if (!this.data.inHouse) this.world.frame(dt);
     else this.#updateTimerView();
+    this.#updateGuide();
+  }
+
+  // ---------- first-entry tutorial (core/tutorial.js) ----------
+
+  /** Where the student is for the guide: 'town', 'house', or '' (campfire screen, field, boss: no guide). */
+  #guidePlace() {
+    const D = this.data;
+    if (D.inHouse) return D.place === 'fire' ? '' : 'house';
+    return this.world?.mode === 'town' ? 'town' : '';
+  }
+
+  /** Feeds a tutorial event; redraws the 아지트 when the pulsing furniture changes. */
+  #tut(e) {
+    const D = this.data;
+    if (!D.tut) D.tut = newTutorial();
+    const wasExplaining = D.tut.phase === 1;
+    if (!tutorialEvent(D.tut, e)) return;
+    this.save();
+    if (e.type === 'skip') this.toast('튜토리얼을 건너뛰었어요. 아지트 [기록]에서 다시 볼 수 있어요');
+    else if (D.tut.done) this.toast('튜토리얼 완료! 이제 모닥불에서 공부를 시작해 봐');
+    if (wasExplaining && D.inHouse && D.place !== 'fire') this.tab = 0;   // back to the room for the next piece of furniture
+    this.guideKey = '';
+    this.renderHouse();
+  }
+
+  /** Shows the guide bubble, sets the world arrow, and notices arrivals. Called every frame; touches the DOM only on change. */
+  #updateGuide() {
+    const D = this.data, place = this.#guidePlace();
+    const hide = !place || this.ui.open || this.storyOn || this.world?.popup || !D.look.picked || (ONLINE && !this.session);
+    let view = hide ? null : guideView(D.tut, place);
+    if (view && place === 'town' && view.target && D.tut.phase === 0 && this.world.spotDistance(view.target) < ARRIVE_DIST) {
+      if (view.target === 'house' && view.step.where === 'house') view = null;   // walking back in: the door does it
+      else { this.#tut({ type: 'near', id: view.target }); view = guideView(D.tut, place); }
+    }
+    if (this.world) this.world.guideTarget = view && place === 'town' ? view.target : '';
+    const key = view ? `${D.tut.step}.${D.tut.phase}.${place}` : '';
+    if (key === this.guideKey) return;
+    this.guideKey = key;
+    this.guideEl.hidden = !view;
+    this.els.house.classList.toggle('guiding', !!view && place === 'house');   // the room makes space for the bubble
+    if (!view) return;
+    const n = D.tut.step + 1, total = TUT_TOTAL;
+    this.guideEl.className = place;
+    this.guideEl.innerHTML = `<div class="who"><b>${GUIDE_NAME}</b><small>튜토리얼 ${n}/${total}</small></div>
+      <p>${esc(view.text)}</p>
+      <div class="row">${view.button ? `<button class="primary" data-g="next">${view.button}</button>` : ''}<button class="chip small" data-g="skip">건너뛰기</button></div>`;
   }
 
   #tickTimer() {
@@ -440,12 +493,13 @@ export class AcademiaApp {
   }
 
   /** Walks into the house: the 아지트 room screen. */
-  enterHouse() { this.data.inHouse = true; this.data.place = 'room'; this.tab = 0; this.save(); this.#showHouse(true); }
+  enterHouse() { this.data.inHouse = true; this.data.place = 'room'; this.tab = 0; this.save(); this.#showHouse(true); this.#tut({ type: 'enter' }); }
   /** Sits down at the campfire: the focus timer screen. */
   enterFocus() { this.data.inHouse = true; this.data.place = 'fire'; this.save(); this.#showHouse(true); }
   #leaveHouse() {
     const fromFire = this.data.place === 'fire';
     this.data.inHouse = false; this.save(); this.world.enterTown(fromFire ? 'campfire' : 'house'); this.#showHouse(false); this.sync();
+    if (!fromFire) this.#tut({ type: 'leave' });
   }
 
   /** The east road start circle: pays the gauge and starts a field run. */
@@ -778,7 +832,8 @@ export class AcademiaApp {
     // the drawn interior (assets/rooms/home.png) with its spots in %, or the code-drawn room
     const drawn = Art.homeRoom(), url = drawn ?? Art.room(D.trophies.length).img.toDataURL();
     const pct = (s) => (drawn ? s.pct : [100 * s.x / Art.ROOM_W, 100 * s.y / Art.ROOM_H, 100 * s.w / Art.ROOM_W, 100 * s.h / Art.ROOM_H]);
-    const spots = Art.ROOM_SPOTS.map((s) => { const [x, y, w, h] = pct(s); return `<button class="spot" data-act="spot" data-v="${s.id}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"><span>${s.label}</span></button>`; }).join('');
+    const hl = guideView(D.tut, 'house')?.highlight ?? '';
+    const spots = Art.ROOM_SPOTS.map((s) => { const [x, y, w, h] = pct(s); return `<button class="spot${hl === s.id ? ' pulse' : ''}" data-act="spot" data-v="${s.id}" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"><span>${s.label}</span></button>`; }).join('');
     const done = D.questState.filter((q) => q === 2).length + D.selfQuests.filter((s) => s.state === 2).length;
     const all = D.questState.length + D.selfQuests.length;
     // earned trophies, cave treasures and titles stand on the empty cabinet's shelves
@@ -1367,6 +1422,7 @@ export class AcademiaApp {
   #logTab() {
     const log = this.data.masterLog.map((s) => `<li>${esc(s)}</li>`).join('');
     return `<div class="row"><button class="chip" data-act="story">▶ 오프닝 스토리 다시 보기</button></div>
+      <p class="dim small">처음 안내를 다시 보고 싶으면 <button class="chip" data-act="tutagain">튜토리얼 다시 보기</button></p>
       ${ONLINE && this.session ? `<p class="dim small">로그인: <b>${esc(this.data.profile?.cname ?? this.session.cname)}</b> (${esc(this.session.id)}) · 못 보낸 기록 ${this.data.outbox.length}개 <button class="chip" data-act="logout">로그아웃</button></p>` : ''}
       <h3>마스터에게 보낸 기록 <small class="info">${ONLINE ? '타이머 기록은 선생님 화면(구글 시트)으로 가요' : '서버를 연결하면 이 내용이 선생님 화면(구글 시트)으로 가요'}</small></h3>
       ${log ? `<ul class="plain">${log}</ul>` : '<p class="dim">아직 보낸 기록이 없어요.</p>'}`;
@@ -1380,6 +1436,7 @@ export class AcademiaApp {
     };
     return {
       logout: () => this.logout(),
+      tutagain: () => { restartTutorial(this.data.tut ??= newTutorial()); tutorialEvent(this.data.tut, { type: 'enter' }); this.save(); this.tab = 0; this.guideKey = ''; this.renderHouse(); this.toast('튜토리얼을 처음부터 다시 볼게요'); },
       leave: () => {
         if (t.state === 'rest') { t.state = 'idle'; t.restLeft = 0; this.#leaveHouse(); }
         else if (D.place === 'fire' && (t.state === 'running' || t.state === 'paused')) this.#confirmPopup(true);
@@ -1387,7 +1444,7 @@ export class AcademiaApp {
         else this.#leaveHouse();
       },
       tab: (el) => { this.tab = +el.dataset.v; r(); },
-      spot: (el) => { this.tab = SPOT_TAB[el.dataset.v] ?? 0; if (el.dataset.v === 'pet') this.dexTab = 0; if (el.dataset.v === 'books') this.dexTab = 1; r(); },
+      spot: (el) => { if (this.data.tut?.phase === 0) this.#tut({ type: 'spot', id: el.dataset.v }); this.tab = SPOT_TAB[el.dataset.v] ?? 0; if (el.dataset.v === 'pet') this.dexTab = 0; if (el.dataset.v === 'books') this.dexTab = 1; r(); },
       dex: (el) => { this.dexTab = +el.dataset.v; r(); },
       info: (el) => this.#infoCard(el.dataset.v),
       eslot: (el) => this.#slotPicker(el.dataset.v),

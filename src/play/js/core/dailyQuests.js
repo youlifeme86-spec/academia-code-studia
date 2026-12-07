@@ -11,7 +11,7 @@ export const MASTER_QUESTS = [
   { id: 'm2', title: '영어 과제 30분', subject: Subject.English, minutes: 30, needsAccept: false, kind: 2 },
 ];
 
-const KIND_TITLES = ['강의 듣기', '요약정리', '심화문제', '암기'];
+const KIND_TITLES = ['강의 듣기', '요약정리', '심화문제', '암기', '숙제'];
 
 /**
  * Today's quests from the teacher's homework rows (server '숙제' tab, admin 숙제 의뢰).
@@ -61,7 +61,7 @@ export const selfNeedsAccept = (kind) => kind === 1 || kind === 3;
 
 /**
  * Gauge a finished quest gives. Timer quests: b.questGauge (their minutes already gave gauge).
- * 과제 완료 quests: b.doneGauge by kind (강의 20, 요약정리 40, 심화문제 30, 암기 50).
+ * 과제 완료 quests: b.doneGauge by kind (강의 20, 요약정리 40, 심화문제 30, 암기 50, 숙제·문제집 30).
  */
 export function questGauge(q, b) {
   const timer = q.how ? q.how === 'timer' : q.minutes > 0;

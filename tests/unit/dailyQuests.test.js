@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Subject, zeroSubjects } from '../../src/play/js/core/subjects.js';
 import * as Q from '../../src/play/js/core/dailyQuests.js';
+import { BALANCE } from '../../src/play/js/core/balance.js';
 
 const minutes = (s, m) => { const a = zeroSubjects(); a[s] = m; return a; };
 
@@ -50,6 +51,11 @@ describe('teacher homework from the server', async () => {
     expect(q[0]).toMatchObject({ minutes: 30, how: 'timer', needsAccept: false });
     expect(q[1]).toMatchObject({ title: '영어 암기', minutes: 0, needsAccept: true, kind: 3 });
     expect(homeworkQuests(rows, 0)).toEqual([]);
+  });
+  it('a 숙제·문제집 homework needs no time: tick → instant gauge 30', () => {
+    const [q] = homeworkQuests([{ no: 4, to: 'all', days: [5], subject: 2, how: 'done', kind: 4, amount: 0, label: '' }], 5);
+    expect(q).toMatchObject({ title: '수학 숙제', minutes: 0, how: 'done', needsAccept: false, kind: 4 });
+    expect(Q.questGauge(q, BALANCE)).toBe(30);
   });
   it('keeps states by quest id when the list changes', () => {
     expect(remapStates(['hw1', 'hw2'], [2, 1], homeworkQuests(rows, 1).slice(1))).toEqual([1]);
