@@ -510,3 +510,21 @@ body.report-page { background: #f6f7fb; color: #1d2433; overflow: auto; height: 
 .rp footer { margin-top: 20px; font-size: 0.75rem; color: #8a91a3; }
 @media (max-width: 560px) { .rp-cards { grid-template-columns: repeat(2, 1fr); } }
 html:has(body.report-page) { overflow: auto; height: auto; }
+
+/* ---- story step 1 (2026-12-07): talk box, choices, 인연 rows, lost pages, locked looks ---- */
+#modal:has(.card.talk) { place-items: end center; background: rgba(0,0,0,0.18); }
+#modal .card.talk { width: min(46rem, 100%); padding: 0; background: #14182e; border: 3px solid #2b3358; overflow: visible; }
+.talk-box { position: relative; display: flex; gap: 0.8rem; align-items: flex-start; padding: 0.8rem 1rem 0.7rem; min-height: 6.5rem; cursor: pointer; }
+.talk-face { flex: 0 0 5.2rem; height: 5.2rem; border-radius: 0.6rem; background: #0b0d1c; border: 2px solid #2b3358; overflow: hidden; position: relative; }
+.talk-face img { position: absolute; left: 50%; top: -8%; height: 190%; transform: translateX(-50%); image-rendering: pixelated; }
+.talk-body { flex: 1; min-width: 0; }
+.talk-body b { color: #7fe0ff; }
+.talk-line { margin: 0.3rem 0; font-size: 1.05rem; line-height: 1.5; min-height: 3em; }
+.talk-body small { color: #8a93b8; float: right; }
+.talk-box .story-skip { top: -2.2rem; right: 0; }
+.story-choices { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; margin-top: 0.3rem; }
+.story-choices .chip { background: #ffd24a; color: #2a1a00; font-weight: 700; }
+.bond-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0.25rem 0; }
+.page-text { font-size: 1.05rem; line-height: 1.7; white-space: pre-line; }
+.lk-body.lock img { filter: brightness(0) opacity(0.45); }
+.lk-body.lock small { color: var(--dim); }

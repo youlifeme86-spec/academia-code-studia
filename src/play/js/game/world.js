@@ -17,7 +17,7 @@ import { canFightRegionBoss, regionName } from '../core/progress.js';
 import { dominantSubjectToday } from '../core/ledger.js';
 import { bossForRegion } from '../core/bosses.js';
 import { tipFor, TIP_NPCS } from '../core/town.js';
-import { BODIES } from '../core/looks.js';
+import { todayParty } from '../core/looks.js';
 import * as Art from './art.js';
 import { sheets, frameRect, images } from './sprites.js';
 
@@ -232,7 +232,7 @@ export class World {
     if (this.mode === 'town') { this.#townProximity(); return; }
     if (this.mode === 'field') {
       const sec = sectionOf(Math.floor(p.y), this.sections);
-      if (sec > this.bestSection) { this.bestSection = sec; this.#float(p.x, p.y + 1.8, `${sec} / ${this.sections} 구간`, '#b3f2ff'); }
+      if (sec > this.bestSection) { this.bestSection = sec; this.#float(p.x, p.y + 1.8, `${sec} / ${this.sections} 구간`, '#b3f2ff'); this.app.onSection?.(this.region, sec); }
       if (Math.floor(p.x) === this.map.gateX && Math.floor(p.y) === this.map.gateY) {
         if (this.gateIsBoss) {
           this.hearts = Math.min(this.maxHearts, this.hearts + 2);
@@ -345,13 +345,7 @@ export class World {
   #makeParty() {
     this.party = [];
     if (this.data.party === false) return;
-    const mine = this.data.look?.body, pool = BODIES.filter((b) => b.id !== mine && !b.id.startsWith('hero_'));
-    const day = this.app.dayNum();
-    for (let i = 0; i < 2 && pool.length; i++) {
-      const body = pool[(day + i * 3) % pool.length];
-      if (this.party.some((m) => m.body === body)) continue;
-      this.party.push({ body, b: null, cd: 0.5 + i * 0.4, atkT: 0, moving: false, faceLeft: false, slot: i });
-    }
+    todayParty(this.data.look?.body, this.app.dayNum()).forEach((body, i) => this.party.push({ body, b: null, cd: 0.5 + i * 0.4, atkT: 0, moving: false, faceLeft: false, slot: i }));
   }
 
   /** Companions follow the student and hit nearby monsters (half the student's attack, at least 1). */

@@ -27,5 +27,5 @@ export function tryUnlockNext(p, score) {
 
 /** Region display name. */
 export function regionName(r) {
-  return ({ 1: '새싹 숲길', 2: '망각의 성벽', 3: '마감의 폐허' })[r] ?? r + '지역';
+  return ({ 1: '새싹 숲길', 2: '망각의 성벽', 3: '녹슨 톱니 도시', 4: '쌍달 호수', 5: '잿빛 사구', 6: '잠든 별의 서고', 7: '멈춘 첨탑' })[r] ?? r + '지역';
 }
