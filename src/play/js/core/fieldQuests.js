@@ -5,7 +5,7 @@ export const QuestKind = { Kill: 0, Collect: 1, OpenChest: 2 };
 
 /** The quest a traveller offers in a section. */
 export function makeFieldQuest(npcId, giver, section, region) {
-  const base = { npcId, giver, have: 0, state: 0 };
+  const base = { npcId, giver, have: 0, state: 0 };   // rewards: rewardId × rewardN, plus balance questXp + questHeal (world.js)
   if (section === 2) return { ...base, kind: QuestKind.Kill, need: 4, target: 'slime', text: '노이즈 슬라임 때문에 길을 잃었어요. 4마리만 잡아 주세요!', rewardId: 'copper', rewardN: 5 };
   if (section === 4) {
     const iron = region >= 2;

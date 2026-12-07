@@ -346,9 +346,9 @@ export class AcademiaApp {
 
   /** Where the student is for the guide: 'town', 'house', or '' (campfire screen, field, boss: no guide). */
   #guidePlace() {
-    const D = this.data;
-    if (D.inHouse) return D.place === 'fire' ? '' : 'house';
-    return this.world?.mode === 'town' ? 'town' : '';
+    // go by what is on screen (a restored save can say inHouse while the world is showing)
+    if (!this.els.house.hidden) return this.data.place === 'fire' ? '' : 'house';
+    return this.world?.visible && this.world.mode === 'town' ? 'town' : '';
   }
 
   /** Feeds a tutorial event; redraws the 아지트 when the pulsing furniture changes. */

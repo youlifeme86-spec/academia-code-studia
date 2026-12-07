@@ -144,7 +144,11 @@ export class World {
     this.finalLoot = null; this.bossWon = false; this.buffShown = false; this.popup = null;
   }
 
+  /** Monster/boss HP multiplier: tougher when the two AI companions come along. */
+  #hpMul() { return this.data.party !== false ? this.b.partyHpMul : 1; }
+
   #enterBossRoom(boss) {
+    boss = { ...boss, hp: Math.round(boss.hp * this.#hpMul()) };
     this.mode = 'boss'; this.boss = boss; this.style = 2;
     this.#setMap(generateBossRoom(this.region));
     this.player = new TopBody(this.map.spawnX + 0.5, this.map.spawnY + 0.5, 0.32);
@@ -181,7 +185,7 @@ export class World {
   }
 
   #spawn(x, y, section, aggro, kind = MonsterKind.Slime) {
-    const subject = this.rng.int(0, SUBJECT_COUNT), st = monsterStats(kind, section);
+    const subject = this.rng.int(0, SUBJECT_COUNT), st0 = monsterStats(kind, section), st = { ...st0, hp: Math.round(st0.hp * this.#hpMul()) };
     this.monsters.push({ b: new TopBody(x, y, kind === MonsterKind.Golem ? 0.5 : 0.35), subject, rgb: crystalRgb(subject), kind, st,
       hp: st.hp, maxHp: st.hp, aggro, state: 0, moveT: this.rng.next(), stateT: 1 + this.rng.next(), hurtT: 0, orbCd: 0,
       kx: 0, ky: 0, dx: 0, dy: 0, tx: 0, ty: 0, lift: 0, alt: false });
@@ -577,8 +581,14 @@ export class World {
 
   #questDone(done) {
     for (const q of done) {
-      this.#float(this.player.x, this.player.y + 2.4, '퀘스트 완료! ' + q.giver, '#99ffff');
-      this.#addLoot(q.rewardId, q.rewardN, this.player.x, this.player.y + 1.6);
+      const b = this.b, p = this.player;
+      this.#float(p.x, p.y + 2.4, '퀘스트 완료! ' + q.giver, '#99ffff');
+      this.#addLoot(q.rewardId, q.rewardN, p.x, p.y + 1.6);
+      const healed = Math.min(b.questHeal, this.maxHearts - this.hearts); this.hearts += healed;
+      if (healed) this.#float(p.x, p.y + 3.0, `하트 +${healed}`, '#ff9ab0');
+      this.app.toast(`${q.giver} 퀘스트 완료! 보상: ${materialName(q.rewardId)} ${q.rewardN}개 · 경험치 +${b.questXp}${healed ? ` · 하트 +${healed}` : ''}`);
+      const ups = addXp(this.perks, b.questXp);
+      if (ups > 0) { this.pendingLevelUps += ups; this.#float(p.x, p.y + 2, '레벨 업! Lv.' + this.perks.level, '#fff266'); this.#openPerk(); }
     }
   }
 
@@ -717,7 +727,7 @@ export class World {
         break;
       case 'quest': {
         const q = this.offered;
-        ui.modal(`<h2>${esc(q.giver)}</h2><p class="talk">“${esc(q.text)}”</p><p class="dim">보상: ${materialName(q.rewardId)} ${q.rewardN}</p>
+        ui.modal(`<h2>${esc(q.giver)}</h2><p class="talk">“${esc(q.text)}”</p><p class="dim">보상: ${materialName(q.rewardId)} ${q.rewardN}개 · 경험치 +${this.b.questXp} · 하트 +${this.b.questHeal}</p>
           <div class="row end"><button data-act="later">나중에</button><button data-act="accept" class="primary">수락하기</button></div>`, {
           later: () => this.#close(),
           accept: () => { this.questBook.accept(q); this.#float(p.x, p.y + 2, '퀘스트 수락!', '#99ffff'); this.#close(); },
@@ -748,7 +758,7 @@ export class World {
           <p>${r}지역 ${regionName(r)} · 게이지 ${b.exploreCost} 사용 (지금 ${d.ledger.gauge}) · 5분</p>
           <p class="dim">숲길을 위로 올라가며 몬스터를 잡고, 상자와 바위를 깨서 재료를 모아요. 길에서 만나는 사람에게 말을 걸면 퀘스트를 줘요.</p>
           ${d.progress.unlockedRegion > 1 ? '<button data-act="region">탐험지 바꾸기</button>' : ''}
-          <p><button class="chip ${d.party !== false ? 'on' : ''}" data-act="party">${d.party !== false ? '✓ ' : ''}AI 동료 2명과 함께 가기</button> <small class="dim">친구가 생기기 전까지 연구소 요원들이 같이 싸워 줘요</small></p>
+          <p><button class="chip ${d.party !== false ? 'on' : ''}" data-act="party">${d.party !== false ? '✓ ' : ''}AI 동료 2명과 함께 가기</button> <small class="dim">친구가 생기기 전까지 연구소 요원들이 같이 싸워 줘요. 함께 가면 몬스터 체력이 ${this.b.partyHpMul}배예요</small></p>
           ${this.app.buffToday() ? `<p class="ok small">오늘의 마스터 버프: ${esc(this.app.buffToday().name)} (${esc(this.app.buffToday().desc)})</p>` : ''}
           <div class="row end"><button data-act="back">돌아가기</button><button data-act="go" class="primary">탐험 시작</button></div>`, {
           back: () => this.#close(),
