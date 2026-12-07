@@ -193,6 +193,20 @@ export class AcademiaApp {
     location.reload();
   }
 
+  /**
+   * Test accounts only (id starts with test): start the game over from the very beginning — character select, opening,
+   * tutorial — by sending a fresh save to the server, so every phone gets it. Study records on the server stay.
+   */
+  async restartTestAccount() {
+    if (!ONLINE || !this.session || !/^test/.test(this.session.id)) return;
+    await this.sync();
+    const f = { ...freshSave(), owner: this.session.id, savedAt: Date.now() };
+    const r = await api('push', { token: this.session.token, save: JSON.stringify(f), records: [], summary: summaryOf(f) });
+    if (!r.ok) { this.toast('서버에 못 보냈어. 인터넷 연결 후 다시 눌러 줘'); return; }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(f)); } catch { /* blocked */ }
+    location.reload();
+  }
+
   /** At start with a session: fetch the server's copy; a newer save from another device replaces this one. */
   async #startSync() {
     const r = await api('pull', { token: this.session.token, withSave: true });
@@ -1431,6 +1445,7 @@ export class AcademiaApp {
     return `<div class="row"><button class="chip" data-act="story">▶ 오프닝 스토리 다시 보기</button></div>
       <p class="dim small">처음 안내를 다시 보고 싶으면 <button class="chip" data-act="tutagain">튜토리얼 다시 보기</button></p>
       ${ONLINE && this.session ? `<p class="dim small">로그인: <b>${esc(this.data.profile?.cname ?? this.session.cname)}</b> (${esc(this.session.id)}) · 못 보낸 기록 ${this.data.outbox.length}개 <button class="chip" data-act="logout">로그아웃</button></p>` : ''}
+      ${ONLINE && /^test/.test(this.session?.id ?? '') ? `<p class="dim small">테스트 계정: <button class="chip" data-act="testrestart">${this.restartSure ? '정말 처음부터? 한 번 더 누르기' : '게임을 처음부터 다시 (캐릭터 선택부터)'}</button></p>` : ''}
       <h3>마스터에게 보낸 기록 <small class="info">${ONLINE ? '타이머 기록은 선생님 화면(구글 시트)으로 가요' : '서버를 연결하면 이 내용이 선생님 화면(구글 시트)으로 가요'}</small></h3>
       ${log ? `<ul class="plain">${log}</ul>` : '<p class="dim">아직 보낸 기록이 없어요.</p>'}`;
   }
@@ -1443,6 +1458,7 @@ export class AcademiaApp {
     };
     return {
       logout: () => this.logout(),
+      testrestart: () => { if (!this.restartSure) { this.restartSure = true; r(); setTimeout(() => { this.restartSure = false; }, 5000); return; } this.restartTestAccount(); },
       tutagain: () => { restartTutorial(this.data.tut ??= newTutorial()); tutorialEvent(this.data.tut, { type: 'enter' }); this.save(); this.tab = 0; this.guideKey = null; this.renderHouse(); this.toast('튜토리얼을 처음부터 다시 볼게요'); },
       leave: () => {
         if (t.state === 'rest') { t.state = 'idle'; t.restLeft = 0; this.#leaveHouse(); }
