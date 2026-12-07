@@ -36,6 +36,7 @@ const BG = {
   forest: 'linear-gradient(#3f7a52, #2c5a3c 60%, #2a6a36 61%, #1f4f2a)',
   room: 'linear-gradient(#1b1d3a, #2a2440 60%, #4a3428 61%, #3a281e)',
   title: 'radial-gradient(circle at 50% 45%, #2b4a7a, #10142a 70%)',
+  stone: 'linear-gradient(#5a5470, #3e3a52 60%, #6b6476 61%, #4a4558)',
 };
 
 /** Fills {name} / {partner}. */
@@ -57,19 +58,28 @@ function picUrl(p, ctx) {
  * @param {{hero:object|null, partner:object|null, name:string, partnerName:string}} ctx
  */
 export function playOpening(ui, ctx, onDone) {
+  playCards(ui, ctx, OPENING, onDone, { cutPrefix: 'story/cut', end: '눌러서 모험 시작 ▸' });
+}
+
+/**
+ * Plays any list of story cards (opening or a chapter). opt.cutPrefix = images key prefix for drawn cuts
+ * (e.g. 'story/r1in_' → story/r1in_1.png), opt.end = hint on the last card, opt.head = small heading.
+ */
+export function playCards(ui, ctx, cards, onDone, opt = {}) {
+  const OPENING = cards;
   let i = 0;
   const vars = { name: ctx.name, partner: ctx.partnerName };
   const draw = () => {
     const s = OPENING[i];
-    // an illustrated cut (assets/story/cutN.png) replaces the sprite collage when it exists
-    const cut = images['story/cut' + (i + 1)];
+    // an illustrated cut (assets/story/<prefix>N.png) replaces the sprite collage when it exists
+    const cut = opt.cutPrefix ? images[opt.cutPrefix + (i + 1)] : null;
     const pics = cut ? `<img class="cut" src="${cut.src}" alt="">` : s.pics.map((p) => { const u = picUrl(p, ctx); return u ? `<img src="${u}" alt="" style="left:${p.x}%;top:${p.y}%;height:${p.h}%;${p.flip ? 'transform:translate(-50%,-100%) scaleX(-1)' : ''}">` : ''; }).join('');
     const extra = (s.clock ? `<div class="story-clock">${s.clock}</div>` : '') + (s.title ? '<div class="story-title">아카데미아<small>코드 스터디아</small></div>' : '');
     ui.modal(`<div class="story-stage" style="background:${BG[s.bg]}" data-act="next">${pics}${extra}
         <div class="story-dots">${OPENING.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
         <button class="story-skip" data-act="skip">건너뛰기</button></div>
-      <div class="story-text" data-act="next">${s.who ? `<b>${esc(s.who)}</b>` : ''}<p>${esc(fillText(s.text, vars))}</p>
-        <small>${i < OPENING.length - 1 ? '눌러서 다음 ▸' : '눌러서 모험 시작 ▸'}</small></div>`, {
+      <div class="story-text" data-act="next">${opt.head && i === 0 ? `<em class="story-head">${esc(opt.head)}</em>` : ''}${s.who ? `<b>${esc(fillText(s.who, vars))}</b>` : ''}<p>${esc(fillText(s.text, vars))}</p>
+        <small>${i < OPENING.length - 1 ? '눌러서 다음 ▸' : (opt.end ?? '눌러서 계속 ▸')}</small></div>`, {
       next: () => { if (++i < OPENING.length) draw(); else { ui.closeModal(); onDone?.(); } },
       skip: () => { ui.closeModal(); onDone?.(); },
     }, { cls: 'story' });

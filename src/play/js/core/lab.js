@@ -13,16 +13,25 @@ export const newAttendance = () => ({ lastDay: '', streak: 0, total: 0 });
 export const canOpenGift = (att, today) => att.lastDay !== today;
 
 /**
- * Opens today's gift box. A missed day restarts the streak at day 1.
- * @returns {{day:number, kind:string, amount:number}|null} null when already opened today
+ * Opens today's gift box. A missed day restarts the streak at day 1, except once a week:
+ * missing exactly one day (lastDay = dayBefore) uses the 연속 보호막 and keeps the streak (2026-12-07,
+ * so one busy day does not wipe out weeks of effort).
+ * @param {{dayBefore?:string, week?:number}} [opt] the day before yesterday and this week's number
+ * @returns {{day:number, kind:string, amount:number, shield:boolean}|null} null when already opened today
  */
-export function openGift(att, today, yesterday) {
+export function openGift(att, today, yesterday, opt = {}) {
   if (!canOpenGift(att, today)) return null;
-  att.streak = att.lastDay === yesterday ? att.streak + 1 : 1;
+  let shield = false;
+  if (att.lastDay === yesterday) att.streak++;
+  else if (opt.dayBefore && att.lastDay === opt.dayBefore && att.streak > 0 && att.shieldWeek !== opt.week) { att.streak++; att.shieldWeek = opt.week; shield = true; }
+  else att.streak = 1;
   att.lastDay = today; att.total++;
   const [kind, amount] = ATTENDANCE_GIFTS[(att.streak - 1) % ATTENDANCE_GIFTS.length];
-  return { day: att.streak, kind, amount };
+  return { day: att.streak, kind, amount, shield };
 }
+
+/** True when this week's 연속 보호막 is still unused. */
+export const shieldReady = (att, week) => att.shieldWeek !== week;
 
 /**
  * Achievements read from the save. Each: {id, name, desc, done}.
