@@ -193,6 +193,20 @@ export class AcademiaApp {
     location.reload();
   }
 
+  /**
+   * Test accounts only (id starts with test): start the game over from the very beginning — character select, opening,
+   * tutorial — by sending a fresh save to the server, so every phone gets it. Study records on the server stay.
+   */
+  async restartTestAccount() {
+    if (!ONLINE || !this.session || !/^test/.test(this.session.id)) return;
+    await this.sync();
+    const f = { ...freshSave(), owner: this.session.id, savedAt: Date.now() };
+    const r = await api('push', { token: this.session.token, save: JSON.stringify(f), records: [], summary: summaryOf(f) });
+    if (!r.ok) { this.toast('서버에 못 보냈어. 인터넷 연결 후 다시 눌러 줘'); return; }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(f)); } catch { /* blocked */ }
+    location.reload();
+  }
+
   /** At start with a session: fetch the server's copy; a newer save from another device replaces this one. */
   async #startSync() {
     const r = await api('pull', { token: this.session.token, withSave: true });
@@ -346,9 +360,9 @@ export class AcademiaApp {
 
   /** Where the student is for the guide: 'town', 'house', or '' (campfire screen, field, boss: no guide). */
   #guidePlace() {
-    const D = this.data;
-    if (D.inHouse) return D.place === 'fire' ? '' : 'house';
-    return this.world?.mode === 'town' ? 'town' : '';
+    // go by what is on screen (a restored save can say inHouse while the world is showing)
+    if (!this.els.house.hidden) return this.data.place === 'fire' ? '' : 'house';
+    return this.world?.visible && this.world.mode === 'town' ? 'town' : '';
   }
 
   /** Feeds a tutorial event; redraws the 아지트 when the pulsing furniture changes. */
@@ -361,7 +375,7 @@ export class AcademiaApp {
     if (e.type === 'skip') this.toast('튜토리얼을 건너뛰었어요. 아지트 [기록]에서 다시 볼 수 있어요');
     else if (D.tut.done) this.toast('튜토리얼 완료! 이제 모닥불에서 공부를 시작해 봐');
     if (wasExplaining && D.inHouse && D.place !== 'fire') this.tab = 0;   // back to the room for the next piece of furniture
-    this.guideKey = '';
+    this.guideKey = null;
     this.renderHouse();
   }
 
@@ -375,6 +389,8 @@ export class AcademiaApp {
       else { this.#tut({ type: 'near', id: view.target }); view = guideView(D.tut, place); }
     }
     if (this.world) this.world.guideTarget = view && place === 'town' ? view.target : '';
+    // standing by an NPC or a building that is not the guide's target: step the bubble aside so it does not get in the way
+    if (view && place === 'town') { const near = this.world.nearSpotId(); if (near && near !== view.target) view = null; }
     const key = view ? `${D.tut.step}.${D.tut.phase}.${place}` : '';
     if (key === this.guideKey) return;
     this.guideKey = key;
@@ -852,20 +868,23 @@ export class AcademiaApp {
     const D = this.data, L = D.ledger, b = this.balance;
     const subjChips = (cur, act) => Array.from({ length: SUBJECT_COUNT }, (_, i) => `<button class="chip ${cur === i ? 'on' : ''}" data-act="${act}" data-v="${i}">${subjectName(i)}</button>`).join('');
     // a checkbox row: box (tappable when the student checks it), title, how it is checked, and an optional delete
-    const row = ({ st, title, how, act, v, canTick, del }) => `<div class="todo ${st === 2 ? 'done' : ''}">
+    // tag = how this one is finished, so the student knows at a glance (user 2026-12-07)
+    const tagOf = (q, timer) => (timer ? '<span class="qtag timer">⏱ 타이머 숙제</span>' : q.needsAccept ? '<span class="qtag teacher">체크 → 선생님 확인</span>' : '<span class="qtag now">체크하면 바로 완료</span>');
+    const row = ({ st, title, how, act, v, canTick, del, tag, go }) => `<div class="todo ${st === 2 ? 'done' : ''}">
         <button class="chk ${st === 2 ? 'on' : st === 1 ? 'wait' : ''}" ${canTick && st === 0 ? `data-act="${act}" data-v="${v}"` : 'disabled'} aria-label="완료 표시">${st === 2 ? '✓' : st === 1 ? '…' : ''}</button>
-        <div class="tx"><b>${esc(title)}</b><small>${how}</small></div>
+        <div class="tx"><b>${esc(title)} ${st === 0 ? tag : ''}</b><small>${how}</small></div>
+        ${st === 0 && go ? `<button class="chip small go-fire" data-act="gofire" data-v="${go}">모닥불로 가기 →</button>` : ''}
         ${del ? `<button class="del" data-act="sdel" data-v="${v}" aria-label="삭제">삭제</button>` : ''}</div>`;
     const doneHow = (q) => (q.needsAccept ? `다 하면 체크 → 선생님이 확인하면 게이지 +${questGauge(q, b)}` : `다 하면 체크 → 바로 게이지 +${questGauge(q, b)}`);
     const quests = this.quests.map((q, i) => {
       const st = D.questState[i], timer = byTimer(q);
       const how = st === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, L.todayBySubject[q.subject])}/${q.minutes}분 · 모닥불에서 하면 자동 체크 · 보너스 +${questGauge(q, b)}` : doneHow(q);
-      return row({ st, title: q.title, how, act: 'qproof', v: i, canTick: !timer });
+      return row({ st, title: q.title, how, act: 'qproof', v: i, canTick: !timer, tag: tagOf(q, timer), go: timer ? `${q.subject}.${Math.max(0, q.minutes - L.todayBySubject[q.subject])}` : '' });
     }).join('');
     const selfs = D.selfQuests.map((q, i) => {
       const timer = q.how === 'timer';
       const how = q.state === 1 ? '<span class="wait">선생님 확인 기다리는 중</span>' : timer ? `${subjectName(q.subject)} 타이머 ${Math.min(q.minutes, selfProgress(q, L.todayBySubject))}/${q.minutes}분 · 모닥불에서 하면 자동 체크 · 보너스 +${questGauge(q, b)}` : doneHow(q);
-      return row({ st: q.state, title: q.title, how, act: 'sproof', v: i, canTick: !timer, del: q.state === 0 });
+      return row({ st: q.state, title: q.title, how, act: 'sproof', v: i, canTick: !timer, del: q.state === 0, tag: tagOf(q, timer), go: timer ? `${q.subject}.${Math.max(0, q.minutes - selfProgress(q, L.todayBySubject))}` : '' });
     }).join('');
     const editing = !Ledger.hasGoal(L) || this.goalEdit;
     const goal = editing
@@ -886,7 +905,9 @@ export class AcademiaApp {
       : '<button class="chip add" data-act="sopen">＋ 셀프 퀘스트 새로 만들기</button>';
     return `
       <div class="todo-card"><h3>오늘의 목표</h3>${goal}<p class="info small">공부 타이머는 마을 가운데 모닥불 앞에서 시작해요.</p></div>
-      <div class="todo-card"><h3>오늘의 숙제 <small class="info">선생님이 준 숙제 · 끝내면 게이지</small></h3>${quests}</div>
+      <div class="todo-card"><h3>오늘의 숙제 <small class="info">선생님이 준 숙제 · 끝내면 게이지</small></h3>
+        <p class="dim small qhelp"><span class="qtag now">체크하면 바로 완료</span> 다 하고 네모를 눌러 · <span class="qtag teacher">체크 → 선생님 확인</span> 누르면 선생님께 가고, 확인되면 게이지 · <span class="qtag timer">⏱ 타이머 숙제</span> 체크 대신 모닥불에서 그 과목 타이머를 하면 저절로 완료</p>
+        ${quests || '<p class="dim small">오늘은 숙제가 없어요.</p>'}</div>
       <div class="todo-card"><h3>셀프 퀘스트 <small class="info">내가 정하는 공부 · ${D.selfQuests.length}/${MAX_SELF_PER_DAY}</small></h3>
         ${selfs || '<p class="dim small">아직 없어요.</p>'}${form}</div>`;
   }
@@ -1424,6 +1445,7 @@ export class AcademiaApp {
     return `<div class="row"><button class="chip" data-act="story">▶ 오프닝 스토리 다시 보기</button></div>
       <p class="dim small">처음 안내를 다시 보고 싶으면 <button class="chip" data-act="tutagain">튜토리얼 다시 보기</button></p>
       ${ONLINE && this.session ? `<p class="dim small">로그인: <b>${esc(this.data.profile?.cname ?? this.session.cname)}</b> (${esc(this.session.id)}) · 못 보낸 기록 ${this.data.outbox.length}개 <button class="chip" data-act="logout">로그아웃</button></p>` : ''}
+      ${ONLINE && /^test/.test(this.session?.id ?? '') ? `<p class="dim small">테스트 계정: <button class="chip" data-act="testrestart">${this.restartSure ? '정말 처음부터? 한 번 더 누르기' : '게임을 처음부터 다시 (캐릭터 선택부터)'}</button></p>` : ''}
       <h3>마스터에게 보낸 기록 <small class="info">${ONLINE ? '타이머 기록은 선생님 화면(구글 시트)으로 가요' : '서버를 연결하면 이 내용이 선생님 화면(구글 시트)으로 가요'}</small></h3>
       ${log ? `<ul class="plain">${log}</ul>` : '<p class="dim">아직 보낸 기록이 없어요.</p>'}`;
   }
@@ -1436,7 +1458,8 @@ export class AcademiaApp {
     };
     return {
       logout: () => this.logout(),
-      tutagain: () => { restartTutorial(this.data.tut ??= newTutorial()); tutorialEvent(this.data.tut, { type: 'enter' }); this.save(); this.tab = 0; this.guideKey = ''; this.renderHouse(); this.toast('튜토리얼을 처음부터 다시 볼게요'); },
+      testrestart: () => { if (!this.restartSure) { this.restartSure = true; r(); setTimeout(() => { this.restartSure = false; }, 5000); return; } this.restartTestAccount(); },
+      tutagain: () => { restartTutorial(this.data.tut ??= newTutorial()); tutorialEvent(this.data.tut, { type: 'enter' }); this.save(); this.tab = 0; this.guideKey = null; this.renderHouse(); this.toast('튜토리얼을 처음부터 다시 볼게요'); },
       leave: () => {
         if (t.state === 'rest') { t.state = 'idle'; t.restLeft = 0; this.#leaveHouse(); }
         else if (D.place === 'fire' && (t.state === 'running' || t.state === 'paused')) this.#confirmPopup(true);
@@ -1466,6 +1489,11 @@ export class AcademiaApp {
         r();
       },
       tsubj: (el) => { if (t.subject !== +el.dataset.v) t.topic = ''; t.subject = +el.dataset.v; r(); },
+      gofire: (el) => {   // a timer homework: preset its subject and minutes and sit down at the campfire
+        const [subj, left] = el.dataset.v.split('.').map(Number);
+        if (t.state === 'idle') { t.subject = subj; t.minutes = b.timerChoices.find((m) => m >= left) ?? b.timerChoices[b.timerChoices.length - 1]; }
+        this.save(); this.enterFocus(); this.toast(`${subjectName(subj)} 타이머를 맞춰 뒀어. 시작을 눌러!`);
+      },
       tmin: (el) => { this.#keepTopic(); t.minutes = +el.dataset.v; r(); },
       ttopic: (el) => { t.topic = t.topic === el.dataset.v ? '' : el.dataset.v; r(); },
       start: () => { this.#keepTopic(); this.restOffer = false; this.#startTimer(); },

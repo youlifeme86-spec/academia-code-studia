@@ -21,6 +21,10 @@ export const BALANCE = Object.freeze({
   maxPauseSeconds: 600,
   // exploration
   exploreCost: 30,
+  // AI 동료 2명과 함께 가면 몬스터·보스 체력이 이만큼 많아져요 (user 2026-12-07: AI랑 있으니 너무 쎄)
+  partyHpMul: 2,
+  // 숲길 여행자 퀘스트 보상 (재료 외에): 경험치, 하트 회복
+  questXp: 3, questHeal: 2,
   exploreSeconds: 300,
   petSecondsPerTier: 20,
   playerHearts: 5,
