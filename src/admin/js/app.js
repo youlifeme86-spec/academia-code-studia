@@ -334,7 +334,7 @@ class AdminApp {
     const sel = (n) => `<select name="${n}"><option>중</option><option selected>고</option></select>`;
     return `<form class="card" data-form="create"><h2>한 명 만들기</h2>
         <p class="small muted">보호자 동의를 먼저 받아 주세요. 동의한 날짜가 없으면 만들 수 없어요.
-          <button type="button" class="ghost" data-act="consent">📋 보호자 동의 요청 문구 복사</button></p>
+          <button type="button" class="ghost" data-act="consent">📋 보호자 초대 문구 복사 (동의 요청)</button></p>
         <div class="row"><label>아이디 (영문 소문자·숫자 3~20자)<input name="id" pattern="[a-z0-9_]{3,20}" placeholder="예: moon01" required></label>
           <label>캐릭터 이름 (8자까지)<input name="cname" maxlength="8" placeholder="예: 달빛궁수 (실명 말고)" required></label>
           <label>학교${sel('school')}</label><label>학년<select name="grade"><option>1</option><option>2</option><option>3</option></select></label>
@@ -370,7 +370,7 @@ class AdminApp {
       case 'logout': this.signedIn = false; this.render(); break;
       case 'reset': this.#reset(); break;
       case 'copyflash': this.copy(this.flash.text, this.flash.title); break;
-      case 'consent': this.copy(consentRequest({ link: this.link() }), '보호자 동의 요청 문구'); break;
+      case 'consent': this.copy(consentRequest({ link: this.link() }), '보호자 초대 문구'); break;
       case 'closeflash': this.flash = null; this.render(); break;
       case 'stamp': D.stamps[id + '|' + this.today()] = { k: v, msg: (this.notes[id] ?? '').trim() }; done(`${s.cname}에게 보냈어요`); break;
       case 'kakao': {

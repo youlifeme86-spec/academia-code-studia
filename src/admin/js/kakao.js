@@ -32,7 +32,7 @@ export function entryNote({ id, pw, cname, link }) {
  * 존댓말, plain words: what is kept, where, who sees it, how to stop. {link} = the game address.
  */
 export function consentRequest({ link }) {
-  return `[아카데미아 이용 동의 요청]
+  return `[아카데미아 초대 · 이용 동의 요청]
 안녕하세요, 담당 선생님입니다. 자녀의 공부 습관을 돕는 학습 게임 "아카데미아"를 함께 쓰려고 합니다.
 
 📌 어떤 서비스인가요?
@@ -49,7 +49,7 @@ export function consentRequest({ link }) {
 · 같은 반 친구들에게는 캐릭터 이름과 이번 주 공부 시간만 보여요.
 · 그만두기를 원하시면 언제든 말씀해 주세요. 바로 모든 기록을 지워 드려요.
 
-👉 게임 주소: ${link}
+👉 초대 링크: ${link}
 
 동의하시면 "동의합니다"라고 답장 부탁드립니다. 답장 받은 날짜로 계정을 만들어 드릴게요. 감사합니다.`;
 }
