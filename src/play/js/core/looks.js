@@ -18,6 +18,16 @@ export const BODIES = [
   { id: 'pico', name: '피코 B-12', sheet: 'pico_b12', hair: false, desc: '작고 단단한 보조 로봇.' },
 ];
 
+/**
+ * Today's two AI party agents (ids): agents other than the student's own body, rotating by day.
+ * Shared by the world (who walks with you) and the story (whose 인연 grows).
+ */
+export function todayParty(mine, day) {
+  const pool = BODIES.filter((b) => b.id !== mine && !b.id.startsWith('hero_')), out = [];
+  for (let i = 0; i < 2 && pool.length; i++) { const b = pool[(day + i * 3) % pool.length]; if (!out.includes(b)) out.push(b); }
+  return out;
+}
+
 /** Hair colours: id = file name in <dir>/hair/, hex = swatch colour on the select screen. */
 export const HAIR_COLORS = [
   { id: 'red', name: '빨강', hex: '#e0413a' }, { id: 'orange', name: '주황', hex: '#f08a2c' }, { id: 'yellow', name: '노랑', hex: '#f3cf3a' },

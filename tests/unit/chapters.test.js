@@ -10,6 +10,16 @@ describe('chapters', () => {
     expect(takeChapter(st, 1, 'intro')).toBeNull();
     expect(takeChapter(st, 1, 'ending')).toBe(CHAPTERS[0].ending);
   });
+  it('plays the middle once and keeps the old part keys', () => {
+    const st = newStoryState();
+    expect(takeChapter(st, 2, 'mid')).toBe(CHAPTERS[1].mid);
+    expect(takeChapter(st, 2, 'mid')).toBeNull();
+    takeChapter(st, 1, 'ending');
+    expect(st.seen).toEqual(['r2mid', 'r1end']);
+  });
+  it('no longer mentions the old region 3 name', () => {
+    expect(JSON.stringify(CHAPTERS)).not.toContain('마감의 폐허');
+  });
   it('has no story for unwritten regions', () => {
     const st = newStoryState();
     expect(takeChapter(st, 3, 'intro')).toBeNull();
@@ -20,11 +30,15 @@ describe('chapters', () => {
     const st = newStoryState();
     takeChapter(st, 1, 'intro');
     const list = chapterList(st);
-    expect(list).toHaveLength(CHAPTERS.length * 2);
+    expect(list).toHaveLength(CHAPTERS.length * 3);   // intro, mid, ending
     expect(list.filter((c) => c.open).map((c) => c.part)).toEqual(['intro']);
   });
   it('every card has text', () => {
-    for (const c of CHAPTERS) for (const card of [...c.intro, ...c.ending]) expect(card.text.length).toBeGreaterThan(5);
+    for (const c of CHAPTERS) for (const card of [...c.intro, ...c.mid, ...c.ending]) {
+      expect(card.text.length).toBeGreaterThan(5);
+      for (const ch of card.choices ?? []) expect(ch.reply.text.length).toBeGreaterThan(5);
+      if (card.choices) expect(card.choices).toHaveLength(2);
+    }
   });
 });
 

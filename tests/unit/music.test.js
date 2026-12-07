@@ -20,8 +20,8 @@ describe('music', () => {
 });
 
 describe('opening story', () => {
-  it('has 8 cards and fills the names', () => {
-    expect(OPENING).toHaveLength(8);
+  it('has 9 cards (with 피코) and fills the names', () => {
+    expect(OPENING).toHaveLength(9);
     expect(fillText('{name}, {partner}이야', { name: '서단휘', partner: '요정' })).toBe('서단휘, 요정이야');
   });
 });

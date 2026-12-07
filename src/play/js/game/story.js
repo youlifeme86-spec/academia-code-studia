@@ -3,6 +3,7 @@
 import { sheets, frameUrl, images } from './sprites.js';
 import * as Art from './art.js';
 import { esc } from './ui.js';
+import { LUMI } from '../core/chapters.js';
 
 /**
  * Opening scenes. bg = CSS background of the stage; pics = [{sheet|building|code, x, y, h, flip}] in % of the stage;
@@ -14,17 +15,19 @@ export const OPENING = [
   { bg: 'fog', pics: [{ sheet: 'noise_slime', x: 22, y: 84, h: 28 }, { sheet: 'sleepy_bat', x: 42, y: 52, h: 26 }, { sheet: 'alert_bee', x: 62, y: 40, h: 24 }, { sheet: 'procrastination_mushroom', x: 80, y: 84, h: 30, flip: true }],
     who: '', text: '화면이 지지직 흔들리더니 노이즈가 방을 삼켰다. 알림, 졸음, 미루기가 몬스터가 되어 튀어나온다!' },
   { bg: 'day', pics: [{ building: 'house', x: 24, y: 86, h: 40 }, { sheet: 'chronos_wall', x: 74, y: 80, h: 56, flip: true }],
-    who: '', text: '눈을 뜨니 낯선 마을, 아카데미아. 멀리 금 간 시계탑, 망각의 성벽 크로노스가 보인다.' },
+    who: '', text: '눈을 뜨니 낯선 섬, 아카데미아. 섬 한가운데 거대한 시계탑이 23시 59분에 멈춰 있다.' },
   { bg: 'lab', pics: [{ building: 'lab', x: 30, y: 86, h: 60 }, { sheet: 'chaian', x: 74, y: 90, h: 46, flip: true }],
-    who: '세라 킴 박사', text: '어서 와, 새 연구원. 잡념들이 시간을 갉아먹어서, 사람들이 배운 걸 잊어 가고 있어.' },
+    who: '세라 킴 박사', text: '어서 와, 새 연구원. 이 섬의 시계는 100년째 멈춰 있어. 시계를 움직이던 시간의 조각 7개가 흩어졌거든.' },
   { bg: 'lab', pics: [{ hero: true, x: 38, y: 90, h: 46 }, { partner: true, x: 62, y: 54, h: 28, flip: true }],
-    who: '세라 킴 박사', text: '{name}, 이 아이가 네 파트너, {partner}이야. 네가 집중한 시간만큼 이 아이가 힘을 줄 거야.' },
+    who: '세라 킴 박사', text: '{name}, 이 아이가 네 파트너, {partner}이야. 바깥에서 무언가에 집중하고 온 사람만 "집중의 불꽃"을 가져올 수 있어. 그 불꽃이 노이즈를 태워.' },
+  { bg: 'day', pics: [{ sheet: 'pico_b12', x: 50, y: 92, h: 46 }],
+    who: '피코 B-12', text: '삐빅! 나는 피코, 마을 심부름 담당이야. 시계탑 앞에만 가면 가슴이 지지직거리는 건… 비밀!' },
   { bg: 'red', pics: [{ sheet: 'gate_warden', x: 50, y: 92, h: 70 }],
-    who: '첫 관문의 감시자', text: '집중의 증명 없이는 지나갈 수 없다.' },
+    who: '첫 관문의 감시자', text: '시작했다는 증거 없이는 지나갈 수 없다.' },
   { bg: 'night', pics: [{ hero: true, x: 40, y: 92, h: 44 }, { building: 'campfire', x: 64, y: 92, h: 24 }], clock: '30:00',
-    who: '', text: '나는 모닥불 앞에 앉아 타이머를 켠다. 게이지가 차오르고, 손에 든 무기가 빛나기 시작한다.' },
+    who: '', text: '나는 모닥불 앞에 앉아 불꽃을 모은다. 게이지가 차오르고, 손에 든 무기가 빛나기 시작한다.' },
   { bg: 'title', pics: [], title: true,
-    who: '', text: '오늘의 한 시간이, 내일의 나를 지킨다.' },
+    who: '', text: '조각을 모아, 멈춘 시간을 다시 움직여라.' },
 ];
 
 const BG = {
@@ -41,6 +44,15 @@ const BG = {
 
 /** Fills {name} / {partner}. */
 export const fillText = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+
+/** The talk-box face for a card: face = 'hero' | 'partner' | 'lumi' | a sheet key. {url, filter} or null. */
+function faceOf(face, ctx) {
+  if (!face) return null;
+  if (face === 'hero') return { url: picUrl({ hero: true }, ctx), filter: '' };
+  if (face === 'partner') return { url: picUrl({ partner: true }, ctx), filter: '' };
+  if (face === 'lumi') return sheets[LUMI.sheet] ? { url: frameUrl(sheets[LUMI.sheet], 'idle', 0), filter: LUMI.filter } : null;
+  return sheets[face] ? { url: frameUrl(sheets[face], 'idle', 0), filter: '' } : null;
+}
 
 function picUrl(p, ctx) {
   if (p.hero) return ctx.hero ? frameUrl(ctx.hero, 'idle', 0) : Art.player(0).img.toDataURL();
@@ -69,20 +81,62 @@ export function playCards(ui, ctx, cards, onDone, opt = {}) {
   const OPENING = cards;
   let i = 0;
   const vars = { name: ctx.name, partner: ctx.partnerName };
+  let reply = null;   // the reply line after a choice (shown in place of the card's own line)
   const draw = () => {
-    const s = OPENING[i];
+    const s = OPENING[i], line = reply ?? s;
     // an illustrated cut (assets/story/<prefix>N.png) replaces the sprite collage when it exists
     const cut = opt.cutPrefix ? images[opt.cutPrefix + (i + 1)] : null;
-    const pics = cut ? `<img class="cut" src="${cut.src}" alt="">` : s.pics.map((p) => { const u = picUrl(p, ctx); return u ? `<img src="${u}" alt="" style="left:${p.x}%;top:${p.y}%;height:${p.h}%;${p.flip ? 'transform:translate(-50%,-100%) scaleX(-1)' : ''}">` : ''; }).join('');
+    const pics = cut ? `<img class="cut" src="${cut.src}" alt="">` : (s.pics ?? []).map((p) => { const u = picUrl(p, ctx); return u ? `<img src="${u}" alt="" style="left:${p.x}%;top:${p.y}%;height:${p.h}%;${p.flip ? 'transform:translate(-50%,-100%) scaleX(-1);' : ''}${p.filter ? `filter:${p.filter};` : ''}">` : ''; }).join('');
     const extra = (s.clock ? `<div class="story-clock">${s.clock}</div>` : '') + (s.title ? '<div class="story-title">아카데미아<small>코드 스터디아</small></div>' : '');
-    ui.modal(`<div class="story-stage" style="background:${BG[s.bg]}" data-act="next">${pics}${extra}
+    ui.modal(`<div class="story-stage" style="background:${BG[s.bg]}" ${s.choices && !reply ? "" : `data-act="next"`}>${pics}${extra}
         <div class="story-dots">${OPENING.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
         <button class="story-skip" data-act="skip">건너뛰기</button></div>
-      <div class="story-text" data-act="next">${opt.head && i === 0 ? `<em class="story-head">${esc(opt.head)}</em>` : ''}${s.who ? `<b>${esc(fillText(s.who, vars))}</b>` : ''}<p>${esc(fillText(s.text, vars))}</p>
-        <small>${i < OPENING.length - 1 ? '눌러서 다음 ▸' : (opt.end ?? '눌러서 계속 ▸')}</small></div>`, {
-      next: () => { if (++i < OPENING.length) draw(); else { ui.closeModal(); onDone?.(); } },
+      <div class="story-text" ${s.choices && !reply ? '' : 'data-act="next"'}>${opt.head && i === 0 ? `<em class="story-head">${esc(opt.head)}</em>` : ''}${line.who ? `<b>${esc(fillText(line.who, vars))}</b>` : ''}<p>${esc(fillText(line.text, vars))}</p>
+        ${s.choices && !reply ? choiceHtml(s.choices) : `<small>${i < OPENING.length - 1 ? '눌러서 다음 ▸' : (opt.end ?? '눌러서 계속 ▸')}</small>`}</div>`, {
+      next: () => { reply = null; if (++i < OPENING.length) draw(); else { ui.closeModal(); onDone?.(); } },
+      pick: (el) => { reply = s.choices[+el.dataset.v].reply; draw(); },
       skip: () => { ui.closeModal(); onDone?.(); },
     }, { cls: 'story' });
+  };
+  draw();
+}
+
+const choiceHtml = (choices) => `<div class="story-choices">${choices.map((c, k) => `<button class="chip" data-act="pick" data-v="${k}">${esc(c.label)}</button>`).join('')}</div>`;
+
+/**
+ * A talk box at the bottom of the screen (the game stays visible behind it): face, name and text
+ * typed out letter by letter; a tap shows the whole line, the next tap goes on. Cards with choices
+ * show two buttons; a choice only changes the next line. Used for chapter middles, campfire talks
+ * and other short scenes.
+ * @param {import('./ui.js').Ui} ui
+ * @param {{hero:object|null, partner:object|null, name:string, partnerName:string}} ctx
+ */
+export function playTalk(ui, ctx, cards, onDone, opt = {}) {
+  let i = 0, reply = null, shown = 0, timer = 0;
+  const vars = { name: ctx.name, partner: ctx.partnerName };
+  const stop = () => { clearInterval(timer); timer = 0; };
+  const finish = () => { stop(); ui.closeModal(); onDone?.(); };
+  const draw = () => {
+    stop();
+    const s = cards[i], line = reply ?? s, text = fillText(line.text, vars), f = faceOf(line.face, ctx);
+    const ask = s.choices && !reply;
+    shown = 0;
+    ui.modal(`<div class="talk-box" ${ask ? '' : 'data-act="next"'}>
+        ${f ? `<div class="talk-face"><img src="${f.url}" alt="" style="${f.filter ? `filter:${f.filter}` : ''}"></div>` : ''}
+        <div class="talk-body">${opt.head && i === 0 && !reply ? `<em class="story-head">${esc(opt.head)}</em>` : ''}${line.who ? `<b>${esc(fillText(line.who, vars))}</b>` : ''}
+          <p class="talk-line"></p>
+          ${ask ? choiceHtml(s.choices) : `<small>${i < cards.length - 1 ? '▸' : '닫기 ▸'}</small>`}</div>
+        <button class="story-skip" data-act="skip">건너뛰기</button></div>`, {
+      next: () => {
+        if (shown < text.length) { shown = text.length; paint(); stop(); return; }
+        reply = null; if (++i < cards.length) draw(); else finish();
+      },
+      pick: (el) => { reply = s.choices[+el.dataset.v].reply; draw(); },
+      skip: finish,
+    }, { cls: 'talk' });
+    const el = ui.card.querySelector('.talk-line');
+    const paint = () => { el.textContent = text.slice(0, shown); };
+    timer = setInterval(() => { shown = Math.min(text.length, shown + 1); paint(); if (shown >= text.length) stop(); }, 28);
   };
   draw();
 }

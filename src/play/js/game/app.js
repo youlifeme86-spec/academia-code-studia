@@ -7,7 +7,7 @@ import { Slot, newLoadout, STARTER, RECIPES, SLOT_NAMES, findItem, materialName,
 import { playerStats, wornSlotOf } from '../core/stats.js';
 import { WEAPON_TYPES, NEW_TYPES, weaponTypeOf, weaponType } from '../core/weapons.js';
 import { sheets, frameUrl, loadVariant, images } from './sprites.js';
-import { BODIES, HAIR_COLORS, PARTNERS, newLook, fixLook, bodyOf, partnerOf, heroSheetOf, hairShows } from '../core/looks.js';
+import { BODIES, HAIR_COLORS, PARTNERS, newLook, fixLook, bodyOf, partnerOf, heroSheetOf, hairShows, todayParty } from '../core/looks.js';
 import { ONLINE, api, loadSession, saveSession, reportError } from './net.js';
 import { pickSave, makeRecord, summaryOf, mergeExams, STAMP_LABELS } from '../core/sync.js';
 import { CLOTH_SLOTS, closetOf, clothesFor, isUnlocked, worn, clothesBonus, nextUnlock } from '../core/outfits.js';
@@ -27,8 +27,9 @@ import { emoteAt, seraAt, chalkAt } from '../core/studyScene.js';
 import * as Art from './art.js';
 import { StudyAudio } from './audio.js';
 import { Music } from './music.js';
-import { playOpening, playCards } from './story.js';
-import { newStoryState, takeChapter, chapterCards, chapterList, chapterOf } from '../core/chapters.js';
+import { playOpening, playCards, playTalk } from './story.js';
+import { fixStory, isBodyOpen, bodiesMetAt, markSeen, MEET_AT, meetLabel, takeCampfireTalk, addBondDay, bondList, BONDS, BOND_ACT_NEED, pagesFound, pageAt, LOST_PAGES } from '../core/storyline.js';
+import { newStoryState, takeChapter, chapterCards, chapterList, chapterOf, partKey } from '../core/chapters.js';
 import { newGrowth, recordDay, rollWeek, growthView } from '../core/growth.js';
 import { Ui, esc, bindActions } from './ui.js';
 import { World } from './world.js';
@@ -149,6 +150,7 @@ export class AcademiaApp {
     this.#refreshQuests();
     D.exploreRegion = Math.min(Math.max(1, D.exploreRegion), D.progress.unlockedRegion);
     D.look = fixLook(D.look);
+    D.story = fixStory(D.story, D.look);   // older saves: add met/bond/fire, keep the look they already picked
     if (!Array.isArray(D.outbox)) D.outbox = [];
     if (ONLINE && this.session) D.owner = this.session.id;
   }
@@ -494,6 +496,7 @@ export class AcademiaApp {
     this.ui.closeModal();
     this.toast('마스터에게 보냈어요!' + (extra > 0 ? ` 요약 보너스 게이지 +${extra}` : ''));
     this.save(); this.renderHouse();
+    if (D.ledger.goalBonusGiven) setTimeout(() => this.#afterGoal(), 600);
   }
 
   #confirmPopup(leaving) {
@@ -530,7 +533,7 @@ export class AcademiaApp {
     this.data.expeditions++;
     const region = this.data.exploreRegion, cards = takeChapter(this.data.story, region, 'intro');
     this.save();
-    if (cards) this.openChapter(region, 'intro', cards, () => this.world.startField(region));
+    if (cards) this.openChapter(region, 'intro', cards, () => this.world.startField(region), true);
     else this.world.startField(region);
   }
 
@@ -548,7 +551,7 @@ export class AcademiaApp {
     if (defeated?.cave) { this.#caveCleared(defeated.cave); this.save(); return; }
     if (defeated) { if (defeated.weekly) onWeeklyBossDefeated(D.progress, this.week()); else onRegionBossDefeated(D.progress); }
     const ending = defeated && !defeated.weekly ? takeChapter(D.story, defeated.region, 'ending') : null;
-    if (ending) setTimeout(() => this.openChapter(defeated.region, 'ending', ending), 400);   // after the world is back in town
+    if (ending) setTimeout(() => this.openChapter(defeated.region, 'ending', ending, undefined, true), 400);   // after the world is back in town
     this.save(); this.sync();
   }
 
@@ -1306,20 +1309,71 @@ export class AcademiaApp {
   /** '차이안 박사' — the lab doctor's name with title (see DOCTOR). */
   doctorTitle() { return `${DOCTOR.name} ${DOCTOR.title}`; }
 
+  /** The name used in story lines: the character name from the teacher's sheet, else '연구원'. */
+  storyName() { return this.data.profile?.cname ?? this.session?.cname ?? '연구원'; }
+
+  /** Pictures and names for story cards. */
+  storyCtx() { return { hero: this.heroSheet(), partner: this.partnerSheet(), name: this.storyName(), partnerName: partnerOf(this.data.look).name }; }
+
+  /** After a story part is seen for the first time: say which looks opened and which page was found. */
+  #storySeen(key) {
+    const bodies = bodiesMetAt(key).map((id) => BODIES.find((b) => b.id === id)?.name).filter(Boolean), page = pageAt(key);
+    const msg = [bodies.length ? `새 외형이 열렸어요: ${bodies.join(', ')}` : '', page ? `잃어버린 페이지를 주웠어요: ${page.title}` : ''].filter(Boolean).join(' · ');
+    if (msg) setTimeout(() => this.toast(msg + ' (아지트 기록 탭)'), 300);
+  }
+
   /** Plays the opening story (after the first character pick, or again from 기록). */
   openStory(after) {
     this.storyOn = true;
-    playOpening(this.ui, { hero: this.heroSheet(), partner: this.partnerSheet(), name: bodyOf(this.data.look).name, partnerName: partnerOf(this.data.look).name }, () => { this.storyOn = false; after?.(); });
+    const first = markSeen(this.data.story, 'open'); this.save();
+    playOpening(this.ui, this.storyCtx(), () => { this.storyOn = false; if (first) this.#storySeen('open'); after?.(); });
   }
 
-  /** Plays one chapter part (intro when first entering a region's field, ending after the first region boss win, or a replay). */
-  openChapter(region, part, cards = chapterCards(region, part), after) {
+  /** Plays one chapter part: intro when first entering a region's field, mid at section 3 (talk box), ending after the first region boss win, or a replay. */
+  openChapter(region, part, cards = chapterCards(region, part), after, fresh = false) {
     if (!cards) { after?.(); return; }
     this.storyOn = true;
-    const c = chapterOf(region);
-    playCards(this.ui, { hero: this.heroSheet(), partner: this.partnerSheet(), name: bodyOf(this.data.look).name, partnerName: partnerOf(this.data.look).name }, cards,
-      () => { this.storyOn = false; if (part === 'ending' && !after) this.toast(`${c.title} 완료! 기록 탭에서 다시 볼 수 있어요`); after?.(); },
+    const c = chapterOf(region), done = () => { this.storyOn = false; if (fresh) this.#storySeen(partKey(region, part)); if (part === 'ending' && !after) this.toast(`${c.title} 완료! 기록 탭에서 다시 볼 수 있어요`); after?.(); };
+    if (part === 'mid') { playTalk(this.ui, this.storyCtx(), cards, done, { head: `${c.title} · 중간` }); return; }
+    playCards(this.ui, this.storyCtx(), cards, done,
       { cutPrefix: `story/r${region}${part === 'intro' ? 'in' : 'end'}_`, head: `${c.title} · ${part === 'intro' ? '시작' : '끝'}`, end: part === 'intro' ? '눌러서 탐험 시작 ▸' : '눌러서 마을로 ▸' });
+  }
+
+  /** Called by the world when the student first reaches a field section in this run (chapter middle at 3). */
+  onSection(region, sec) {
+    if (sec !== 3) return;
+    const cards = takeChapter(this.data.story, region, 'mid');
+    if (!cards) return;
+    this.save();
+    this.openChapter(region, 'mid', cards, null, true);
+  }
+
+  /** After the daily goal is reached at the campfire: count 인연 for today's party, then one 모닥불 대화. */
+  #afterGoal() {
+    const D = this.data, day = this.dayNum();
+    const party = D.party === false ? [] : todayParty(D.look.body, day).map((b) => b.id);
+    const opened = addBondDay(D.story, party, day);
+    const talk = takeCampfireTalk(D.story, day);
+    this.save();
+    const bondMsg = () => { for (const o of opened) this.toast(`${BONDS[o.id].name} 인연 이야기 ${o.act + 1}막이 열렸어요! 아지트 기록 탭에서 볼 수 있어요`); };
+    if (talk) { this.storyOn = true; playTalk(this.ui, this.storyCtx(), talk.cards, () => { this.storyOn = false; bondMsg(); }, { head: '모닥불 대화' }); }
+    else bondMsg();
+  }
+
+  /** Plays one 인연 act (from the 기록 tab). */
+  openBond(id, act) {
+    const a = BONDS[id]?.acts[act];
+    if (!a) return;
+    this.storyOn = true;
+    playCards(this.ui, this.storyCtx(), a.cards, () => { this.storyOn = false; }, { head: `${BONDS[id].name} 인연 · ${act + 1}막 ${a.title}`, end: '눌러서 닫기 ▸' });
+  }
+
+  /** Shows one 잃어버린 페이지. */
+  openPage(id) {
+    const p = LOST_PAGES.find((x) => x.id === id);
+    if (!p) return;
+    this.ui.modal(`<h2>${esc(p.title)} <small>잃어버린 페이지</small></h2><p class="page-text">${esc(p.text)}</p>
+      <div class="row end"><button class="primary" data-act="close">닫기</button></div>`, { close: () => this.ui.closeModal() }, { cls: 'parch' });
   }
 
   /** The 나의 성장 card numbers (compares the student only with their own past). */
@@ -1382,8 +1436,10 @@ export class AcademiaApp {
     const draw = () => {
       const b = bodyOf(draft), p = partnerOf(draft), h = heroSheetOf(draft);
       if (h.file && !sheets[h.key]) loadVariant(h.key, h.base, h.file).then((sh) => { if (sh && this.ui.open && this.lookDraw === draw) draw(); });
-      const bodies = BODIES.filter((x) => sheets[x.sheet] || x.id === 'hero_m').map((x) => `<button class="lk-body ${x.id === draft.body ? 'on' : ''}" data-act="body" data-v="${x.id}">
-        <img src="${pic(this.heroSheet({ body: x.id, hair: x.id === draft.body ? draft.hair : '' }))}" alt=""><small>${esc(x.name)}</small></button>`).join('');
+      const bodies = BODIES.filter((x) => sheets[x.sheet] || x.id === 'hero_m').map((x) => isBodyOpen(x.id, D.story) || x.id === D.look.body
+        ? `<button class="lk-body ${x.id === draft.body ? 'on' : ''}" data-act="body" data-v="${x.id}">
+        <img src="${pic(this.heroSheet({ body: x.id, hair: x.id === draft.body ? draft.hair : '' }))}" alt=""><small>${esc(x.name)}</small></button>`
+        : `<button class="lk-body lock" disabled title="이야기에서 만나면 열려요"><img src="${pic(this.heroSheet({ body: x.id }))}" alt=""><small>${esc(meetLabel(MEET_AT[x.id] ?? ''))}에서 만나요</small></button>`).join('');
       const set = closetOf(draft.body), total = this.#totalMinutes(), on = worn(draft, total);
       const closet = set ? Object.entries(CLOTH_SLOTS).map(([slot, label]) => `<h4>${label} <small>${slot === 'top' ? '겉모습이 바뀌어요' : slot === 'bottom' ? '막기 확률 +%' : '이동 속도 +%'}</small></h4>
         <div class="lk-closet">${clothesFor(set, slot).map((c) => isUnlocked(c, total)
@@ -1498,9 +1554,16 @@ export class AcademiaApp {
 
   #logTab() {
     const log = this.data.masterLog.map((s) => `<li>${esc(s)}</li>`).join('');
-    const chs = chapterList(this.data.story).map((c) => c.open ? `<button class="chip" data-act="chapter" data-v="${c.region}.${c.part}">▶ ${esc(c.label)}</button>` : `<button class="chip" disabled>🔒 ${esc(c.label)}</button>`).join('');
+    const st = this.data.story;
+    const chs = chapterList(st).map((c) => c.open ? `<button class="chip" data-act="chapter" data-v="${c.region}.${c.part}">▶ ${esc(c.label)}</button>` : `<button class="chip" disabled>🔒 ${esc(c.label)}</button>`).join('');
+    const bonds = bondList(st).map((b) => `<div class="bond-row"><b>${esc(b.name)}</b> <small class="dim">${b.met ? `인연 ${b.bond}` : '아직 못 만났어요'}</small>
+      ${b.acts.map((a, i) => a.open ? `<button class="chip" data-act="bond" data-v="${b.id}.${i}">▶ ${i + 1}막 ${esc(a.title)}</button>` : `<button class="chip" disabled>🔒 ${i + 1}막 ${a.written ? `· 인연 ${a.need}` : '· 준비 중'}</button>`).join('')}</div>`).join('');
+    const found = pagesFound(st).map((p) => p.id);
+    const pages = LOST_PAGES.map((p) => found.includes(p.id) ? `<button class="chip" data-act="page" data-v="${p.id}">📜 ${esc(p.title)}</button>` : '<button class="chip" disabled>📜 ?</button>').join('');
     return `${this.#growthCard()}
-      <h3>이야기</h3><div class="row wrap"><button class="chip" data-act="story">▶ 오프닝</button>${chs}</div>
+      <h3>메인 이야기</h3><div class="row wrap"><button class="chip" data-act="story">▶ 오프닝</button>${chs}</div>
+      <h3>인연 이야기 <small class="info">그 요원이 AI 동료로 함께한 날 목표를 채우면 인연 +1 (하루 한 번)</small></h3>${bonds}
+      <h3>잃어버린 페이지 <small class="info">${found.length} / ${LOST_PAGES.length}</small></h3><div class="row wrap">${pages}</div>
       <p class="dim small">처음 안내를 다시 보고 싶으면 <button class="chip" data-act="tutagain">튜토리얼 다시 보기</button></p>
       ${ONLINE && this.session ? `<p class="dim small">로그인: <b>${esc(this.data.profile?.cname ?? this.session.cname)}</b> (${esc(this.session.id)}) · 못 보낸 기록 ${this.data.outbox.length}개 <button class="chip" data-act="logout">로그아웃</button></p>` : ''}
       ${ONLINE && /^test/.test(this.session?.id ?? '') ? `<p class="dim small">테스트 계정: <button class="chip" data-act="testrestart">${this.restartSure ? '정말 처음부터? 한 번 더 누르기' : '게임을 처음부터 다시 (캐릭터 선택부터)'}</button></p>` : ''}
@@ -1532,6 +1595,8 @@ export class AcademiaApp {
       looks: () => this.openLooks(false),
       story: () => this.openStory(),
       chapter: (el) => { const [rg, part] = el.dataset.v.split('.'); this.openChapter(+rg, part); },
+      bond: (el) => { const [id, act] = el.dataset.v.split('.'); this.openBond(id, +act); },
+      page: (el) => this.openPage(el.dataset.v),
       title: (el) => {
         const a = this.#achs().find((x) => x.id === el.dataset.v);
         if (!a?.done) { this.toast(`아직 잠겨 있어요: ${a?.desc ?? ''}`); return; }
