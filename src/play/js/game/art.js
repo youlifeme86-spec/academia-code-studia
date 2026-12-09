@@ -76,14 +76,15 @@ function boulder(c, col, ore, seed) {
 
 /**
  * Draws one 16x16 map cell into a Pix (ground + object). style 0 = green grass, 1 = sand (region 2), 2 = stone hall,
- * 3 = rusted iron yard (region 3: trees become gear towers, bushes scrap heaps, water oil).
+ * 3 = rusted iron yard (region 3: trees become gear towers, bushes scrap heaps, water oil),
+ * 4 = moonlit lakeshore (region 4: blue-grey grass, willows, deep water with two moons' glints).
  * bossGate draws the red boss door on the Stairs cell.
  */
 function mapCell(t, subjectRgb, style, bossGate, variant) {
   const c = new Pix(16, 16);
   const seed = t * 31 + 11 + variant * 7;
-  const pick = (g, sand, rust) => C(style === 3 ? rust : style === 1 ? sand : g);
-  const grass = pick(0x76b04e, 0xc8a86a, 0x7e6650), grassD = pick(0x5e9a3e, 0xb08f52, 0x6a5444), grassL = pick(0xa8d872, 0xe6cc90, 0xb07a4a);
+  const pick = (g, sand, rust, lake = g) => C(style === 4 ? lake : style === 3 ? rust : style === 1 ? sand : g);
+  const grass = pick(0x76b04e, 0xc8a86a, 0x7e6650, 0x5f8a88), grassD = pick(0x5e9a3e, 0xb08f52, 0x6a5444, 0x4e7676), grassL = pick(0xa8d872, 0xe6cc90, 0xb07a4a, 0x9cc8c0);
   if (style === 2) {
     noise(c, C(0x6a6e7c), seed, 0.06); c.fill(0, 0, 16, 1, C(0x4e5260)); c.fill(0, 0, 1, 16, C(0x4e5260));
     if (hash(1, 1, variant) > 0.6) c.set(5, 9, C(0x4e5260));
@@ -99,7 +100,7 @@ function mapCell(t, subjectRgb, style, bossGate, variant) {
         if (variant % 3 === 0) c.fill(5 + (variant % 4), 7, 4, 2, C(0xb06a3a));
         break;
       }
-      noise(c, C(style === 1 ? 0xe2c48a : 0xc9a46a), seed, 0.07);
+      noise(c, C(style === 4 ? 0xd6d0bc : style === 1 ? 0xe2c48a : 0xc9a46a), seed, 0.07);
       for (let i = 0; i < 3; i++) c.fill((hash(i, 8, variant) * 14) | 0, (hash(8, i, variant) * 14) | 0, 2, 1, C(0xa88450));
       break;
     case T.Flower: {
@@ -109,7 +110,7 @@ function mapCell(t, subjectRgb, style, bossGate, variant) {
     }
     case T.Tree: {
       if (style === 3) { gearTower(c, variant); break; }
-      const dk = C(style === 1 ? 0x6e7a3a : 0x2e6b3a), md = C(style === 1 ? 0x8a9a48 : 0x3f8a4a), lt = C(style === 1 ? 0xa8b85a : 0x5baa5e);
+      const dk = pick(0x2e6b3a, 0x6e7a3a, 0, 0x24525e), md = pick(0x3f8a4a, 0x8a9a48, 0, 0x34707a), lt = pick(0x5baa5e, 0xa8b85a, 0, 0x6aa8a8);
       c.fill(7, 0, 2, 3, C(0x6b4520));
       for (let row = 0; row < 3; row++) { const y = 2 + row * 4, half = 7 - row * 2; c.fill(8 - half, y, half * 2, 5, row === 0 ? dk : md); c.fill(8 - half + 1, y + 3, half * 2 - 3, 1, lt); }
       c.fill(7, 14, 2, 2, md);
@@ -127,8 +128,9 @@ function mapCell(t, subjectRgb, style, bossGate, variant) {
       c.fill(0, 15, 16, 1, C(0x5a5e70));
       break;
     case T.Water:
-      noise(c, pick(0x5db3b0, 0x4e9a9a, 0x2e3440), seed, 0.04);
+      noise(c, pick(0x5db3b0, 0x4e9a9a, 0x2e3440, 0x2c4a86), seed, 0.04);
       for (let i = 0; i < 3; i++) { const x = ((hash(i, 3, variant) * 10) | 0) + 1, y = 3 + i * 5; c.fill(x, y, 4, 1, style === 3 ? C(0x9a7ac8) : C(0xb8f0e8)); }
+      if (style === 4 && variant % 4 === 1) { c.ellipse(5, 6, 1.6, 1.6, C(0xfff4c0)); c.ellipse(11, 11, 1.2, 1.2, C(0xd8e8ff)); }
       break;
     case T.Bush:
       if (style === 3) {
@@ -136,7 +138,7 @@ function mapCell(t, subjectRgb, style, bossGate, variant) {
         c.ellipse(11, 10, 2, 2, C(0x8a8a90)); c.set(11, 10, C(0x3a3a40)); c.outline(INK);
         break;
       }
-      c.ellipse(8, 7.5, 7, 6.5, C(style === 1 ? 0x7a8a3a : 0x3f8a4a)); c.ellipse(6, 9, 3.5, 3, C(style === 1 ? 0x9aaa4a : 0x5baa5e));
+      c.ellipse(8, 7.5, 7, 6.5, pick(0x3f8a4a, 0x7a8a3a, 0, 0x34707a)); c.ellipse(6, 9, 3.5, 3, pick(0x5baa5e, 0x9aaa4a, 0, 0x6aa8a8));
       c.set(10, 6, C(0xff6a8a)); c.set(4, 5, C(0xffe07a)); c.outline(INK);
       break;
     case T.Rock: boulder(c, C(0x9aa0ae), null, seed); break;

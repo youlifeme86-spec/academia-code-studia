@@ -14,6 +14,8 @@ export const LUMI = { sheet: 'hero_f_cardigan', filter: '' };
 /** The masked rival 공백 is a black silhouette until revealed in chapter 6. */
 /** 톱니 기사 벨로크 has no sheet of its own yet: the exam golem, rusted (same tint as the boss fight in world.js). */
 export const BELLOC_TINT = 'sepia(1) saturate(3.2) hue-rotate(-28deg) brightness(0.62) contrast(1.35)';
+/** 물그림자 여왕 리플라 copies the student: their own look, turned to water (also the boss fight and town guardian). */
+export const RIPPLA_TINT = 'grayscale(1) sepia(1) hue-rotate(165deg) saturate(2.6) brightness(1.05) drop-shadow(0 0 6px #7fd8ff)';
 
 export const MASK = { sheet: 'hero_base', filter: 'brightness(0) drop-shadow(0 0 6px #b06bff)' };
 
@@ -138,6 +140,54 @@ export const CHAPTERS = Object.freeze([
         who: '한서윤', face: 'han_seoyun', text: '마흔일곱 번째 다리, 그냥 건너 볼게. 완벽하지 않아도. …너처럼.' },
       { bg: 'lab', pics: [{ sheet: 'chaian', x: 66, y: 90, h: 46, flip: true }, { sheet: 'npc_toby', x: 34, y: 92, h: 44 }],
         who: '세라 킴 박사', face: 'chaian', text: '반쪽 조각이라도 시계는 한 칸 움직였어. 벨로크는 마을에서 게시판을 지켜 주겠대. 다음은 쌍달 호수야.' },
+    ],
+  },
+  {
+    region: 4, title: '4장 · 쌍달 호수',
+    intro: [
+      { bg: 'lake', pics: [{ hero: true, x: 30, y: 92, h: 42 }, { hero: true, filter: RIPPLA_TINT, x: 66, y: 92, h: 46, flip: true }],
+        who: '', text: '쌍달 호수. 하늘에 달이 둘 뜨는 곳. 하나는 진짜 달, 하나는 물에 비친 "조금 더 잘난" 달이다.' },
+      { bg: 'lake', pics: [{ sheet: 'yoon_harin', x: 64, y: 92, h: 46, flip: true }, { hero: true, x: 30, y: 92, h: 42 }],
+        who: '윤하린', face: 'yoon_harin', text: '쉿, 움직이지 마. 물속의 내가 그리는 중이야. 저쪽이 나보다 훨씬 잘 그려.',
+        choices: [
+          { label: '그건 그냥 그림자잖아', reply: { who: '윤하린', face: 'yoon_harin', text: '그림자가 나보다 잘 그리면, 나는 뭐가 되는데?' } },
+          { label: '너는 뭘 그리는데?', reply: { who: '윤하린', face: 'yoon_harin', text: '…요즘은 아무것도. 저쪽을 따라 그리다가 붓을 놓았어.' } },
+        ] },
+      { bg: 'lab', pics: [{ sheet: 'chaian', x: 50, y: 90, h: 50 }],
+        who: '세라 킴 박사', face: 'chaian', text: '물그림자 여왕 리플라는 원래 호수에 비친 달을 지키던 수호자야. 지금은 비추는 모든 걸 한 걸음 앞서 베끼지.' },
+      { bg: 'lake', pics: [lumi(40, 92, 44)],
+        who: '견습생 루미', face: 'lumi', text: '벨로크가 그랬어. 가면 쓴 사람이 반쪽 조각을 들고 이쪽으로 왔대. …오빠라고 확신하는 건 아직 아니야.' },
+      { bg: 'lake', pics: [{ hero: true, x: 40, y: 92, h: 44 }, { partner: true, x: 60, y: 56, h: 24, flip: true }],
+        who: '{partner}', face: 'partner', text: '{name}, 물에 비친 네가 나보다 빨리 움직이는 것 같아. 기분 탓이겠지?' },
+    ],
+    mid: [
+      { who: '', text: '호수 위에 또 하나의 네가 서 있다. 장비는 더 반짝이고, 걸음은 더 빠르다.' },
+      { who: '???', text: '거울이랑 싸우지 마. 이길 수 없어. 나도 해 봤거든.',
+        choices: [
+          { label: '너, 루미 오빠지?', reply: { who: '???', text: '…지도 그리는 애한테 전해. 화살표는 이제 안 남긴다고.' } },
+          { label: '그럼 어떻게 해?', reply: { who: '???', text: '어제 네가 어디 서 있었는지 봐. 거기서부터 재.' } },
+        ] },
+      { who: '윤하린', face: 'yoon_harin', text: '방금 그 사람… 물에 안 비쳤어. 그림자가 없는 사람도 있나?' },
+    ],
+    ending: [
+      { bg: 'lake', pics: [{ hero: true, filter: RIPPLA_TINT, x: 64, y: 92, h: 60, flip: true }, { hero: true, x: 28, y: 92, h: 42 }],
+        who: '물그림자 여왕 리플라', face: 'rippla', text: '나는 언제나 너보다 한 걸음 앞의 너. 그런데 너는… 어제의 너보다 한 걸음 앞이구나.' },
+      { bg: 'lake', pics: [{ hero: true, x: 40, y: 92, h: 44 }, { partner: true, x: 60, y: 56, h: 24, flip: true }],
+        who: '{name}', face: 'hero', text: '물에 비친 쪽이 더 앞에 있어도 괜찮아. 어제의 나는 저기 뒤에 있으니까.' },
+      { bg: 'lake', pics: [{ sheet: 'yoon_harin', x: 50, y: 92, h: 50 }],
+        who: '윤하린', face: 'yoon_harin', text: '…어제 그린 그림, 다시 꺼내 볼래. 그때보다 나아졌는지는 나만 알 수 있으니까.' },
+      { bg: 'fog', pics: [{ sheet: 'chaian', x: 50, y: 80, h: 46, filter: 'sepia(1) hue-rotate(170deg) brightness(0.9)' }],
+        who: '', text: '마지막 물결이 가라앉자 호수가 거울처럼 굳었다. 그 안에 100년 전, 정지의 밤이 비친다.' },
+      { bg: 'fog', pics: [{ sheet: 'chaian', x: 50, y: 80, h: 46, filter: 'sepia(1) hue-rotate(170deg) brightness(0.9)' }],
+        who: '', text: '거울 속 젊은 세라 킴이 커다란 장치의 스위치를 누른다. 시계탑의 바늘이 23시 59분에서 멈춘다.' },
+      { bg: 'lake', pics: [{ hero: true, x: 40, y: 92, h: 44 }, lumi(64, 92, 42, true)],
+        who: '{name}', face: 'hero', text: '…저 사람, 세라 킴 박사님?',
+        choices: [
+          { label: '직접 물어볼래', reply: { who: '견습생 루미', face: 'lumi', text: '응. 근데 박사님 얼굴, 저 거울 속이랑 하나도 안 변했어. 그게 더 무서워.' } },
+          { label: '뭔가 이유가 있을 거야', reply: { who: '견습생 루미', face: 'lumi', text: '…그랬으면 좋겠다. 우리 오빠도, 박사님도.' } },
+        ] },
+      { bg: 'lab', pics: [{ sheet: 'chaian', x: 66, y: 90, h: 46, flip: true }, { hero: true, x: 34, y: 92, h: 42 }],
+        who: '세라 킴 박사', face: 'chaian', text: '조각 하나 더. …호수에서 뭘 봤니? 아니, 지금은 말하지 않아도 돼. 잿빛 사구에서, 이번엔 내가 먼저 이야기할게.' },
     ],
   },
 ]);

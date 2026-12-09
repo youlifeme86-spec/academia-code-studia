@@ -9,7 +9,7 @@ import { achievements } from '../../src/play/js/core/lab.js';
 // Story step 3 (chapter 3 녹슨 톱니 도시, story doc v1)
 describe('chapter 3: 녹슨 톱니 도시', () => {
   it('region 3 is built and has its boss 톱니 기사 벨로크', () => {
-    expect(LAST_BUILT_REGION).toBe(3);
+    expect(LAST_BUILT_REGION).toBeGreaterThanOrEqual(3);
     expect(regionName(3)).toBe('녹슨 톱니 도시');
     const b = bossForRegion(3);
     expect(b.name).toBe('톱니 기사 벨로크');
