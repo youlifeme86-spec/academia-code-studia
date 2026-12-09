@@ -75,13 +75,15 @@ function boulder(c, col, ore, seed) {
 }
 
 /**
- * Draws one 16x16 map cell into a Pix (ground + object). style 0 = green grass, 1 = sand (region 2), 2 = stone hall.
+ * Draws one 16x16 map cell into a Pix (ground + object). style 0 = green grass, 1 = sand (region 2), 2 = stone hall,
+ * 3 = rusted iron yard (region 3: trees become gear towers, bushes scrap heaps, water oil).
  * bossGate draws the red boss door on the Stairs cell.
  */
 function mapCell(t, subjectRgb, style, bossGate, variant) {
   const c = new Pix(16, 16);
   const seed = t * 31 + 11 + variant * 7;
-  const grass = C(style === 1 ? 0xc8a86a : 0x76b04e), grassD = C(style === 1 ? 0xb08f52 : 0x5e9a3e), grassL = C(style === 1 ? 0xe6cc90 : 0xa8d872);
+  const pick = (g, sand, rust) => C(style === 3 ? rust : style === 1 ? sand : g);
+  const grass = pick(0x76b04e, 0xc8a86a, 0x7e6650), grassD = pick(0x5e9a3e, 0xb08f52, 0x6a5444), grassL = pick(0xa8d872, 0xe6cc90, 0xb07a4a);
   if (style === 2) {
     noise(c, C(0x6a6e7c), seed, 0.06); c.fill(0, 0, 16, 1, C(0x4e5260)); c.fill(0, 0, 1, 16, C(0x4e5260));
     if (hash(1, 1, variant) > 0.6) c.set(5, 9, C(0x4e5260));
@@ -91,6 +93,12 @@ function mapCell(t, subjectRgb, style, bossGate, variant) {
   }
   switch (t) {
     case T.Path:
+      if (style === 3) {
+        noise(c, C(0x8e8a84), seed, 0.05); c.fill(0, 0, 16, 1, C(0x6e6a66)); c.fill(0, 0, 1, 16, C(0x6e6a66));
+        c.set(2, 2, C(0x5a5652)); c.set(13, 2, C(0x5a5652)); c.set(2, 13, C(0x5a5652)); c.set(13, 13, C(0x5a5652));
+        if (variant % 3 === 0) c.fill(5 + (variant % 4), 7, 4, 2, C(0xb06a3a));
+        break;
+      }
       noise(c, C(style === 1 ? 0xe2c48a : 0xc9a46a), seed, 0.07);
       for (let i = 0; i < 3; i++) c.fill((hash(i, 8, variant) * 14) | 0, (hash(8, i, variant) * 14) | 0, 2, 1, C(0xa88450));
       break;
@@ -100,6 +108,7 @@ function mapCell(t, subjectRgb, style, bossGate, variant) {
       break;
     }
     case T.Tree: {
+      if (style === 3) { gearTower(c, variant); break; }
       const dk = C(style === 1 ? 0x6e7a3a : 0x2e6b3a), md = C(style === 1 ? 0x8a9a48 : 0x3f8a4a), lt = C(style === 1 ? 0xa8b85a : 0x5baa5e);
       c.fill(7, 0, 2, 3, C(0x6b4520));
       for (let row = 0; row < 3; row++) { const y = 2 + row * 4, half = 7 - row * 2; c.fill(8 - half, y, half * 2, 5, row === 0 ? dk : md); c.fill(8 - half + 1, y + 3, half * 2 - 3, 1, lt); }
@@ -118,10 +127,15 @@ function mapCell(t, subjectRgb, style, bossGate, variant) {
       c.fill(0, 15, 16, 1, C(0x5a5e70));
       break;
     case T.Water:
-      noise(c, C(style === 1 ? 0x4e9a9a : 0x5db3b0), seed, 0.04);
-      for (let i = 0; i < 3; i++) { const x = ((hash(i, 3, variant) * 10) | 0) + 1, y = 3 + i * 5; c.fill(x, y, 4, 1, C(0xb8f0e8)); }
+      noise(c, pick(0x5db3b0, 0x4e9a9a, 0x2e3440), seed, 0.04);
+      for (let i = 0; i < 3; i++) { const x = ((hash(i, 3, variant) * 10) | 0) + 1, y = 3 + i * 5; c.fill(x, y, 4, 1, style === 3 ? C(0x9a7ac8) : C(0xb8f0e8)); }
       break;
     case T.Bush:
+      if (style === 3) {
+        c.ellipse(8, 9, 7, 5.5, C(0x6a5040)); c.fill(3, 6, 5, 3, C(0x9a9088)); c.fill(9, 5, 4, 4, C(0xb0602e));
+        c.ellipse(11, 10, 2, 2, C(0x8a8a90)); c.set(11, 10, C(0x3a3a40)); c.outline(INK);
+        break;
+      }
       c.ellipse(8, 7.5, 7, 6.5, C(style === 1 ? 0x7a8a3a : 0x3f8a4a)); c.ellipse(6, 9, 3.5, 3, C(style === 1 ? 0x9aaa4a : 0x5baa5e));
       c.set(10, 6, C(0xff6a8a)); c.set(4, 5, C(0xffe07a)); c.outline(INK);
       break;
@@ -145,6 +159,16 @@ function mapCell(t, subjectRgb, style, bossGate, variant) {
     default: break;
   }
   return c;
+}
+
+/** Region 3 'tree': a rusted pillar topped with a big gear. */
+function gearTower(c, variant) {
+  const rust = C(0xa85a2e), dark = C(0x6a3a20), steel = C(0x8a8e96), hi = C(0xd0884a);
+  c.fill(6, 8, 4, 8, steel); c.fill(6, 8, 1, 8, C(0xb0b4bc)); c.fill(9, 8, 1, 8, C(0x5a5e66));
+  c.ellipse(8, 6, 6.5, 6.5, rust);
+  for (let a = 0; a < 8; a++) { const r = (a + variant) * Math.PI / 4, x = Math.round(8 + Math.cos(r) * 6.5), y = Math.round(6 + Math.sin(r) * 6.5); c.fill(x - 1, y - 1, 2, 2, rust); }
+  c.ellipse(8, 6, 4, 4, dark); c.ellipse(8, 6, 2, 2, steel); c.set(6, 3, hi); c.set(5, 4, hi);
+  c.outline(INK);
 }
 
 /** Draws a 16x16 map cell straight into a 2D context at (dx, dy) top-left. */

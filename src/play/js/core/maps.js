@@ -97,7 +97,7 @@ export class MapGrid {
 export const Town = { W: 30, H: 20, HouseX: 5, HouseY: 4, HouseW: 5, HouseH: 4, LabX: 19, LabY: 12, LabW: 6, LabH: 4, CaveX: 9, CaveY: 16 };
 
 /** Cells of the town extras (object tile; board and nest are 3 tiles wide, centred here). */
-export const TownExtras = Object.freeze({ board: [17, 13], nest: [22, 5], save: [11, 13], lua: [25, 7], toby: [6, 10], warden: [26, 13], chronos: [20, 8] });
+export const TownExtras = Object.freeze({ board: [17, 13], nest: [22, 5], save: [11, 13], lua: [25, 7], toby: [6, 10], warden: [26, 13], chronos: [20, 8], belloc: [11, 5] });
 
 /** Builds the town. */
 export function generateTown() {
@@ -148,6 +148,7 @@ export function generateTown() {
   // story step 2: guardians who come back after their chapter (hidden until then, see core/storyline.js GUARDIANS)
   g.spots.push({ id: 'guard_warden', label: '문지기 감시자', x: TownExtras.warden[0], y: TownExtras.warden[1], npc: true, guard: true });
   g.spots.push({ id: 'guard_chronos', label: '이름 기록관 크로노스', x: TownExtras.chronos[0], y: TownExtras.chronos[1], npc: true, guard: true });
+  g.spots.push({ id: 'guard_belloc', label: '게시판지기 벨로크', x: TownExtras.belloc[0], y: TownExtras.belloc[1], npc: true, guard: true });
   return g;
 }
 

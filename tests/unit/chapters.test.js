@@ -22,9 +22,9 @@ describe('chapters', () => {
   });
   it('has no story for unwritten regions', () => {
     const st = newStoryState();
-    expect(takeChapter(st, 3, 'intro')).toBeNull();
+    expect(takeChapter(st, 4, 'intro')).toBeNull();
     expect(st.seen).toEqual([]);
-    expect(chapterCards(3, 'intro')).toBeNull();
+    expect(chapterCards(4, 'intro')).toBeNull();
   });
   it('lists replays, open only after seen', () => {
     const st = newStoryState();
