@@ -5,7 +5,7 @@
 //   - 잃어버린 페이지: lore pages found as chapter parts are seen
 // Pure data + state helpers (state lives in D.story, created by chapters.newStoryState).
 
-import { newStoryState, BELLOC_TINT } from './chapters.js';
+import { newStoryState, BELLOC_TINT, RIPPLA_TINT } from './chapters.js';
 
 /** Bodies open from the start. */
 export const BASE_BODIES = ['hero_m', 'hero_f'];
@@ -91,6 +91,14 @@ export const CAMPFIRE_TALKS = Object.freeze([
     { who: '서단휘', face: 'hero_wuxia', text: '불 앞에 오래 앉아 있었네. 검도 똑같아. 하루 휘두른 건 티가 안 나도, 백 일이면 바람이 달라져.' }] },
   { id: 'belloc1', need: 'r3end', cards: [
     { who: '게시판지기 벨로크', face: 'belloc', text: '오늘 할 일, 끝. 확인했다. 완벽했나? 상관없다. 끝냈으니 통과다.' }] },
+  { id: 'harin1', need: 'r4in', cards: [
+    { who: '윤하린', face: 'yoon_harin', text: '오늘 너 앉아 있는 거 스케치했어. 어제 그린 거랑 비교해 볼래? 어깨가 덜 굽었어.',
+      choices: [
+        { label: '진짜? 보여 줘', reply: { who: '윤하린', face: 'yoon_harin', text: '여기. …나도 어제보다 선이 덜 떨렸어. 우리 둘 다 조금씩이네.' } },
+        { label: '나보다 네 그림이 늘었다', reply: { who: '윤하린', face: 'yoon_harin', text: '…그거, 남이 해 주는 말 중에 제일 좋은 말이야.' } },
+      ] }] },
+  { id: 'rippla1', need: 'r4end', cards: [
+    { who: '거울지기 리플라', face: 'rippla', text: '오늘의 너를 비춰 두었다. 내일 와서 보아라. 이기고 지는 상대는 그것뿐이다.' }] },
 ]);
 
 /**
@@ -182,6 +190,38 @@ export const BONDS = Object.freeze({
         who: '로키 R-07', face: 'loki_r07', text: 'R-07은 연구소가 붙인 번호입니다. 오늘부터 명단에 "로키"라고 써 주세요.' },
       { bg: 'day', pics: [{ sheet: 'loki_r07', x: 50, y: 92, h: 50 }],
         who: '로키', face: 'loki_r07', text: '이 이름은 외운 게 아닙니다. 제가 고른 겁니다. 그 차이를, 이제는 압니다.' },
+    ] },
+  ] },
+  // 4장 요원 (story step 4): 윤하린 3막
+  yoon_harin: { name: '윤하린', acts: [
+    { title: '거울 속 나', reward: { title: '호숫가의 관객' }, cards: [
+      { bg: 'lake', pics: [{ sheet: 'yoon_harin', x: 50, y: 92, h: 50 }], who: '', text: '달 두 개 아래, 윤하린이 빈 캔버스 앞에 앉아 물만 보고 있다.' },
+      { bg: 'lake', pics: [{ sheet: 'yoon_harin', x: 64, y: 92, h: 46, flip: true }, { hero: true, x: 30, y: 92, h: 42 }],
+        who: '윤하린', face: 'yoon_harin', text: '물속의 나는 벌써 세 장째 그렸어. 나는 아직 한 줄도 못 그었고.',
+        choices: [
+          { label: '한 줄만 그어 봐', reply: { who: '윤하린', face: 'yoon_harin', text: '…한 줄. 삐뚤어졌네. 그래도 내 줄이야.' } },
+          { label: '내가 옆에서 볼게', reply: { who: '윤하린', face: 'yoon_harin', text: '관객이 있으면… 좀 덜 무섭네. 거기 앉아.' } },
+        ] },
+      { bg: 'night', pics: [{ sheet: 'yoon_harin', x: 50, y: 92, h: 50 }],
+        who: '윤하린', face: 'yoon_harin', text: '오늘은 물을 안 보고 그렸어. 별로지? …근데 이상하게 재밌었어.' },
+    ] },
+    { title: '어제의 그림', reward: { keepsake: { name: '하린의 이젤', icon: 'weapons/staff_wood' } }, cards: [
+      { bg: 'lake', pics: [{ sheet: 'yoon_harin', x: 40, y: 92, h: 46 }, { hero: true, x: 66, y: 92, h: 42, flip: true }], who: '', text: '호숫가 바위 틈에서 하린이 예전에 그리다 버린 그림 세 장을 찾았다.' },
+      { bg: 'lake', pics: [{ sheet: 'yoon_harin', x: 64, y: 92, h: 46, flip: true }, { hero: true, x: 30, y: 92, h: 42 }],
+        who: '윤하린', face: 'yoon_harin', text: '이거 작년 거, 이건 지난달 거, 이건 어제 거. 나란히 놓으니까… 손이 달라졌네.',
+        choices: [
+          { label: '너 엄청 늘었네', reply: { who: '윤하린', face: 'yoon_harin', text: '…응. 물속 나만 보느라 이걸 한 번도 못 봤어.' } },
+          { label: '비교할 사람은 어제의 너뿐이야', reply: { who: '윤하린', face: 'yoon_harin', text: '어제의 나는… 이길 만하네. 매일 이길 수도 있겠다.' } },
+        ] },
+      { bg: 'day', pics: [{ sheet: 'yoon_harin', x: 50, y: 92, h: 50 }],
+        who: '윤하린', face: 'yoon_harin', text: '이 이젤, 네 방에 둬 줘. 거기 올라간 그림이 다음엔 어제의 그림이 될 거야.' },
+    ] },
+    { title: '자기만의 색', reward: { title: '나만의 색', aura: '#ff7fd0' }, cards: [
+      { bg: 'day', pics: [{ sheet: 'yoon_harin', x: 50, y: 92, h: 50 }], who: '', text: '마을 벽 앞. 하린이 하얀 물감 대신 분홍과 주황을 섞고 있다.' },
+      { bg: 'day', pics: [{ sheet: 'yoon_harin', x: 64, y: 92, h: 46, flip: true }, { hero: true, x: 30, y: 92, h: 42 }],
+        who: '윤하린', face: 'yoon_harin', text: '물에 비친 색은 늘 정답 같은 색이었어. 이건 정답은 아닌데… 내 색이야.' },
+      { bg: 'night', pics: [{ sheet: 'yoon_harin', x: 40, y: 92, h: 44 }, { hero: true, x: 62, y: 92, h: 42, flip: true }],
+        who: '윤하린', face: 'yoon_harin', text: '다 그렸다. 누구보다 잘 그린 건 아니어도, 누구도 이렇게는 못 그려. 그걸로 충분해.' },
     ] },
   ] },
   // 3장 요원 (story step 3): 한서윤 3막, 서단휘 1-2막 (3막 「동쪽으로」는 7장 이후에 열린다)
@@ -292,6 +332,13 @@ export const GUARDIANS = Object.freeze({
     '한 번 본 것을 다시 보는 자는 잊히지 않는다. 벽돌도, 사람도.',
     '세라 킴이라는 이름은 100년 전 명부에도 있다. 같은 글씨로.',
   ] },
+  guard_rippla: { name: '거울지기 리플라', title: '연못가 거울지기 · 4장의 수호자', sheet: '', mirror: true, filter: RIPPLA_TINT, face: 'rippla', need: 'r4end', scale: 0.9, lines: [
+    '나는 이제 너보다 앞서지 않는다. 어제의 너를 비춰 줄 뿐.',
+    '남의 물에 비친 얼굴은 늘 더 잘나 보인다. 그건 물의 장난이다.',
+    '어제의 너는 저 연못 바닥에 있다. 오늘은 조금 더 위에 서 있구나.',
+    '젊은 박사의 얼굴을 비춘 적이 있다. 그날 밤 그녀는 울고 있었다.',
+    '윤하린이 오늘 물을 보지 않고 그렸다. 나는 처음으로 비출 것이 없었다.',
+  ] },
   guard_belloc: { name: '게시판지기 벨로크', title: '오늘 할 일 게시판지기 · 3장의 수호자', sheet: 'exam_golem', filter: BELLOC_TINT, face: 'belloc', need: 'r3end', scale: 0.62, lines: [
     '오늘 할 일, 몇 개 남았나. 하나라도 끝내면 통과다.',
     '완벽한 것만 건너게 했던 시절이 있었다. 그때 이 도시는 텅 비었지.',
@@ -345,6 +392,9 @@ export const LOST_PAGES = Object.freeze([
   { id: 'p7', after: 'r3in', title: '세라의 연구 노트 #3', text: '조수가 돌아오지 않았다. 장치는 시간을 건너뛴 게 아니라 멈춰 버렸다. 고치려면 일곱 조각이 다시 필요하다.' },
   { id: 'p8', after: 'r3mid', title: '동쪽 섬의 편지', text: '시계를 고치러 바다를 건넌다. 시계탑의 박사를 찾아라. 그 사람이 열쇠다. — 사부' },
   { id: 'p9', after: 'r3end', title: '벨로크의 검사 기록', text: '건넌 사람 0명. 돌려보낸 사람 1,204명. 마지막 줄에 다른 글씨로: "흔들리는 다리도 다리다."' },
+  { id: 'p10', after: 'r4in', title: '하린의 스케치북 첫 장', text: '날짜 없는 그림 한 장. 구석에 작은 글씨: "오늘은 어제보다 손이 덜 떨렸다."' },
+  { id: 'p11', after: 'r4mid', title: '물에 젖은 쪽지', text: '화살표 대신 남긴 쪽지: "따라오지 마. 이번엔 내가 길을 지울 거야." 받는 사람 이름 부분이 번져 있다.' },
+  { id: 'p12', after: 'r4end', title: '세라의 연구 노트 #4', text: '스위치를 누르기 전날 밤, 조수가 물었다. "박사님, 정말 내일이 올까요?" 나는 웃으며 그렇다고 했다.' },
 ]);
 
 /** Pages found so far. */

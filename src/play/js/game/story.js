@@ -1,6 +1,6 @@
 // The opening story: eight picture cards shown once after the first character pick (and again from 기록).
 // Pictures are put together from the game's own sprites and buildings, so they always match the art.
-import { BELLOC_TINT } from '../core/chapters.js';
+import { BELLOC_TINT, RIPPLA_TINT } from '../core/chapters.js';
 import { sheets, frameUrl, images } from './sprites.js';
 import * as Art from './art.js';
 import { esc } from './ui.js';
@@ -41,17 +41,19 @@ const BG = {
   room: 'linear-gradient(#1b1d3a, #2a2440 60%, #4a3428 61%, #3a281e)',
   title: 'radial-gradient(circle at 50% 45%, #2b4a7a, #10142a 70%)',
   stone: 'linear-gradient(#5a5470, #3e3a52 60%, #6b6476 61%, #4a4558)',
+  lake: 'linear-gradient(#1a2a52, #2a3f6e 55%, #2c4a86 56%, #22386a)',
   rust: 'linear-gradient(#6a4a3a, #4a3428 55%, #7a6a5e 56%, #5a4e46)',
 };
 
 /** Fills {name} / {partner}. */
 export const fillText = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 
-/** The talk-box face for a card: face = 'hero' | 'partner' | 'lumi' | 'belloc' | a sheet key. {url, filter} or null. */
+/** The talk-box face for a card: face = 'hero' | 'partner' | 'lumi' | 'belloc' | 'rippla' | a sheet key. {url, filter} or null. */
 function faceOf(face, ctx) {
   if (!face) return null;
   if (face === 'hero') return { url: picUrl({ hero: true }, ctx), filter: '' };
   if (face === 'partner') return { url: picUrl({ partner: true }, ctx), filter: '' };
+  if (face === 'rippla') return { url: picUrl({ hero: true }, ctx), filter: RIPPLA_TINT };
   if (face === 'belloc') return sheets.exam_golem ? { url: frameUrl(sheets.exam_golem, 'idle', 0), filter: BELLOC_TINT } : null;
   if (face === 'lumi') return sheets[LUMI.sheet] ? { url: frameUrl(sheets[LUMI.sheet], 'idle', 0), filter: LUMI.filter } : null;
   return sheets[face] ? { url: frameUrl(sheets[face], 'idle', 0), filter: '' } : null;

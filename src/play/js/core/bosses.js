@@ -14,6 +14,8 @@ const REGION_BOSSES = [
     flavor: '외운 것을 모래처럼 흘려 버리게 만드는 모래시계.', rewards: [['boss_essence', 3], ['iron', 8]] },
   { id: 'belloc', name: '톱니 기사 벨로크', subtitle: '3지역 보스 · 6월 모의고사', kind: 3, hp: 80, region: 3, weekly: false,
     flavor: '녹슨 도시의 다리를 지키는 기사. 완벽하지 않은 것은 아무것도 건너지 못하게 한다.', rewards: [['boss_essence', 4], ['iron', 10]] },
+  { id: 'rippla', name: '물그림자 여왕 리플라', subtitle: '4지역 보스 · 1학기 기말고사', kind: 4, hp: 100, region: 4, weekly: false,
+    flavor: '호수에 비친 너를 베껴 싸운다. 언제나 너보다 한 걸음 앞에 있는 너.', rewards: [['boss_essence', 5], ['iron', 12]] },
 ];
 
 /** A region's final boss, or null. */

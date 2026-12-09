@@ -14,7 +14,7 @@ import { findItem, materialName, gearScore, Slot } from '../core/gear.js';
 import { playerStats } from '../core/stats.js';
 import { weaponType, weaponTypeOf } from '../core/weapons.js';
 import { canFightRegionBoss, regionName } from '../core/progress.js';
-import { BELLOC_TINT } from '../core/chapters.js';
+import { BELLOC_TINT, RIPPLA_TINT } from '../core/chapters.js';
 import { dominantSubjectToday } from '../core/ledger.js';
 import { bossForRegion } from '../core/bosses.js';
 import { tipFor, TIP_NPCS } from '../core/town.js';
@@ -30,7 +30,7 @@ const SHEET_SCALE = 1.9;
 const MONSTER_SHEET = { [MonsterKind.Slime]: 'noise_slime', [MonsterKind.Bat]: 'sleepy_bat', [MonsterKind.Mushroom]: 'procrastination_mushroom', [MonsterKind.Bee]: 'alert_bee', [MonsterKind.Golem]: 'exam_golem' };
 const BOSS_SHEET = { 0: 'phone_king', 1: 'gate_warden', 2: 'chronos_wall', 3: 'exam_golem' };
 /** Bosses that reuse another sheet until their own art exists: drawn bigger and tinted (3 = 톱니 기사 벨로크, rusted golem). */
-const BOSS_TINT = { 3: { scale: 2.1, filter: BELLOC_TINT } };
+const BOSS_TINT = { 3: { scale: 2.1, filter: BELLOC_TINT }, 4: { scale: 2.5, filter: RIPPLA_TINT, mirror: true } };   // 4 = 리플라: the student's own look, in water
 
 /** CSS filter turning a sheet drawn at baseHue (degrees) into the hue of rgb (0xRRGGBB). */
 function hueShift(rgb, baseHue) {
@@ -118,7 +118,7 @@ export class World {
     const daySeed = this.app.dayOfYear() + today.getFullYear() * 400;
     const map = generateField(region, this.sections, this.app.week(), daySeed, this.dominant, b.slimesBase);
     map.apply(d.dungeonBroken);
-    this.style = region >= 3 ? 3 : region >= 2 ? 1 : 0;
+    this.style = region >= 4 ? 4 : region >= 3 ? 3 : region >= 2 ? 1 : 0;
     const rb = bossForRegion(region);
     this.gateIsBoss = !!rb && region === d.progress.unlockedRegion && canFightRegionBoss(d.progress, gearScore(d.loadout, b));
     this.#setMap(map);
@@ -632,7 +632,7 @@ export class World {
           if (this.monsters.filter((s) => s.hp > 0).length < 4) {
             const cx = (v) => Math.min(this.map.W - 2, Math.max(2, v));
             this.#spawn(cx(bb.x - 2), bb.y, 1, true); this.#spawn(cx(bb.x + 2), bb.y, 1, true);
-            this.#float(bb.x, bb.y + 2.6, boss.kind === 0 ? '알림 폭탄!' : boss.kind === 3 ? '톱니 병정 출동!' : '노이즈 소환!', '#ff9966');
+            this.#float(bb.x, bb.y + 2.6, boss.kind === 0 ? '알림 폭탄!' : boss.kind === 3 ? '톱니 병정 출동!' : boss.kind === 4 ? '물그림자 분신!' : '노이즈 소환!', '#ff9966');
           }
           this.bossT = idle;
         } else { this.bossState = 2; this.bossT = 0.7; this.dash = [ux, uy]; this.#float(bb.x, bb.y + 2.6, '돌진 준비!', '#ffcc4d'); }
@@ -877,7 +877,7 @@ export class World {
       if (s.guard) {
         // a region guardian back in town: its boss sheet, small, swaying slowly and facing the student
         if (!this.app.guardianHere(s.id)) continue;
-        const g = this.app.guardian(s.id), sh = sheets[g.sheet], x = s.x + 0.5, left = this.player.x < x;
+        const g = this.app.guardian(s.id), sh = g.mirror ? this.app.heroSheet() : sheets[g.sheet], x = s.x + 0.5, left = this.player.x < x;
         add(s.y + 0.5, () => { this.#sprite(Art.shadowBlob(), x, s.y + 0.1); if (sh) this.#sheetSprite(sh, 'idle', x, s.y + 0.05, left, 1, this.animT, g.filter ?? '', g.scale); else this.#sprite(Art.npc(4), x, s.y + 0.05, left); });
         continue;
       }
@@ -937,9 +937,10 @@ export class World {
         const sh = Art.shadowBlob(), k = this.ts / 16, [sx, sy] = this.#toScreen(bb.x, bb.y - 1);
         ctx.drawImage(sh.img, sx - sh.w * 1.6 * k, sy - sh.h * 1.6 * k, sh.w * 3.2 * k, sh.h * 3.2 * k); ctx.restore();
         const warn = this.bossState === 2 && Math.floor(this.animT * 12) % 2 === 0;
-        if (sheets[BOSS_SHEET[this.boss.kind]]) {
+        const bsh = BOSS_TINT[this.boss.kind]?.mirror ? this.app.heroSheet() : sheets[BOSS_SHEET[this.boss.kind]];
+        if (bsh) {
           const atk = this.bossState === 2 || this.bossState === 3;
-          this.#sheetSprite(sheets[BOSS_SHEET[this.boss.kind]], atk ? 'attack' : 'idle', bb.x, bb.y - 1.25 + this.hop, p.x < bb.x,
+          this.#sheetSprite(bsh, atk ? 'attack' : 'idle', bb.x, bb.y - 1.25 + this.hop, p.x < bb.x,
             this.bossFlash > 0 && Math.floor(this.animT * 20) % 2 === 0 ? 0.5 : 1, atk ? (this.bossAtkT ??= this.animT, this.animT - this.bossAtkT) : (this.bossAtkT = null, this.animT),
             [BOSS_TINT[this.boss.kind]?.filter, warn ? 'brightness(1.6)' : ''].filter(Boolean).join(' '), BOSS_TINT[this.boss.kind]?.scale ?? 1);
         } else this.#sprite(Art.boss(this.boss.kind, open), bb.x, bb.y - 1 + this.hop, flip, 1,
