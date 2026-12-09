@@ -1382,7 +1382,7 @@ export class AcademiaApp {
   openGuardian(id) {
     const g = GUARDIANS[id]; if (!g) return;
     this.storyOn = true;
-    playTalk(this.ui, this.storyCtx(), [{ who: g.name, face: g.sheet, text: guardianLine(id, this.dayNum()) }], () => { this.storyOn = false; this.world.popup = null; }, { head: g.title });
+    playTalk(this.ui, this.storyCtx(), [{ who: g.name, face: g.face ?? g.sheet, text: guardianLine(id, this.dayNum()) }], () => { this.storyOn = false; this.world.popup = null; }, { head: g.title });
   }
 
   /** The glow colour under the student while they wear an agent whose 3막 they watched, or ''. */

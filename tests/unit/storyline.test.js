@@ -42,7 +42,7 @@ describe('campfire talks', () => {
     expect(takeCampfireTalk(st, 12).id).toBe('pico1');
   });
   it('every talk has lines', () => {
-    expect(CAMPFIRE_TALKS).toHaveLength(7);
+    expect(CAMPFIRE_TALKS).toHaveLength(10);
     for (const t of CAMPFIRE_TALKS) for (const c of t.cards) expect(c.text.length).toBeGreaterThan(5);
   });
 });
@@ -69,7 +69,7 @@ describe('lost pages', () => {
     expect(pagesFound(st)).toEqual([]);
     takeChapter(st, 1, 'intro'); takeChapter(st, 1, 'mid');
     expect(pagesFound(st).map((p) => p.id)).toEqual(['p1', 'p2']);
-    expect(LOST_PAGES).toHaveLength(6);
+    expect(LOST_PAGES).toHaveLength(9);
   });
 });
 

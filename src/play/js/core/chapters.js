@@ -12,6 +12,9 @@
 /** 견습생 루미 is drawn with the 신입 (여) cardigan outfit sheet until her own sheet exists. */
 export const LUMI = { sheet: 'hero_f_cardigan', filter: '' };
 /** The masked rival 공백 is a black silhouette until revealed in chapter 6. */
+/** 톱니 기사 벨로크 has no sheet of its own yet: the exam golem, rusted (same tint as the boss fight in world.js). */
+export const BELLOC_TINT = 'sepia(1) saturate(3.2) hue-rotate(-28deg) brightness(0.62) contrast(1.35)';
+
 export const MASK = { sheet: 'hero_base', filter: 'brightness(0) drop-shadow(0 0 6px #b06bff)' };
 
 const lumi = (x, y, h, flip) => ({ ...LUMI, x, y, h, flip });
@@ -93,6 +96,48 @@ export const CHAPTERS = Object.freeze([
         who: '강도윤', face: 'kang_doyun', text: '…다음에도 부르면 와 줄게. 로키도 같이.' },
       { bg: 'lab', pics: [{ sheet: 'chaian', x: 66, y: 90, h: 46, flip: true }],
         who: '세라 킴 박사', face: 'chaian', text: '두 번째 조각이구나, 고생했어. …벽화? 다음 이야기는 녹슨 톱니 도시에서 하자.' },
+    ],
+  },
+  {
+    region: 3, title: '3장 · 녹슨 톱니 도시',
+    intro: [
+      { bg: 'rust', pics: [{ sheet: 'exam_golem', filter: BELLOC_TINT, x: 64, y: 88, h: 60, flip: true }, { hero: true, x: 28, y: 92, h: 40 }],
+        who: '', text: '녹슨 톱니 도시. 끝내지 못한 기계들이 멈춘 채 녹슬어 가는 곳. 마무리되지 못한 것들은 모두 여기로 흘러온다.' },
+      { bg: 'rust', pics: [{ sheet: 'han_seoyun', x: 64, y: 92, h: 46, flip: true }, { hero: true, x: 30, y: 92, h: 42 }],
+        who: '한서윤', face: 'han_seoyun', text: '거기 멈춰. 다리 아직 안 끝났어. …이음새가 0.3밀리 틀어졌거든.',
+        choices: [
+          { label: '건너 봐도 돼?', reply: { who: '한서윤', face: 'han_seoyun', text: '안 돼. 완벽하지 않으면 무너질지도 몰라. …아마도.' } },
+          { label: '몇 번째 짓는 거야?', reply: { who: '한서윤', face: 'han_seoyun', text: '마흔일곱 번째. 이번엔 진짜 완벽하게 할 거야.' } },
+        ] },
+      { bg: 'lab', pics: [{ sheet: 'chaian', x: 50, y: 90, h: 50 }],
+        who: '세라 킴 박사', face: 'chaian', text: '톱니 기사 벨로크는 이 도시의 다리를 지키던 수호자야. 끝까지 해낸 것만 건너게 했지. 지금은… 아무것도 못 건너게 해.' },
+      { bg: 'rust', pics: [lumi(40, 92, 44)],
+        who: '견습생 루미', face: 'lumi', text: '이상해. 지도에 다리가 하나도 안 그려져. 오빠는 여길 어떻게 지나갔지?' },
+      { bg: 'rust', pics: [{ hero: true, x: 40, y: 92, h: 44 }, { partner: true, x: 60, y: 56, h: 24, flip: true }],
+        who: '{partner}', face: 'partner', text: '{name}, 여기 몬스터는 단단해. 철 장비를 맞춰 온 보람이 있겠다!' },
+    ],
+    mid: [
+      { who: '', text: '멈춘 톱니 사이로 바람이 분다. 누군가 부채를 한 번 휘두르자, 녹슨 문이 덜컹 열렸다.' },
+      { who: '서단휘', face: 'hero_wuxia', text: '길 막혔지? 지나가는 김에 열어 뒀어. 우리 쪽 시계도 멈췄거든.',
+        choices: [
+          { label: '어디서 왔어?', reply: { who: '서단휘', face: 'hero_wuxia', text: '동쪽 바다 건너 섬. 거기도 23시 59분이야. 원인을 찾으러 왔어.' } },
+          { label: '고마워!', reply: { who: '서단휘', face: 'hero_wuxia', text: '인사는 됐어. 빚은 부채에 적어 둘게. 나중에 받으러 올 거야.' } },
+        ] },
+      { who: '한서윤', face: 'han_seoyun', text: '…다리도 없이 그냥 지나갔어? 저 사람, 무섭지도 않나.' },
+    ],
+    ending: [
+      { bg: 'rust', pics: [{ sheet: 'exam_golem', filter: BELLOC_TINT, x: 64, y: 90, h: 56, flip: true }, { hero: true, x: 28, y: 92, h: 42 }],
+        who: '톱니 기사 벨로크', text: '완벽하지 않은 다리인데… 너는 건넜구나. 흔들려도, 건널 수는 있었던 건가.' },
+      { bg: 'fog', pics: [{ ...MASK, x: 64, y: 70, h: 40, flip: true }, { hero: true, x: 28, y: 92, h: 40 }],
+        who: '???', text: '이번엔 내가 먼저였어. 조각 반쪽은 가져가. 나머지 반은… 쓸 데가 있거든.' },
+      { bg: 'rust', pics: [{ hero: true, x: 40, y: 92, h: 44 }, { partner: true, x: 60, y: 56, h: 24, flip: true }],
+        who: '{name}', face: 'hero', text: '조각이 반으로 쪼개졌어…! 잠깐, 저 목도리 끝이 이상하게 짧은데?' },
+      { bg: 'fog', pics: [lumi(40, 92, 44)],
+        who: '견습생 루미', face: 'lumi', text: '…저 목도리, 내가 오빠 생일에 떠 준 거야. 한쪽 끝을 내가 실수로 짧게 떴거든. 설마… 오빠야?' },
+      { bg: 'rust', pics: [{ sheet: 'han_seoyun', x: 36, y: 92, h: 44 }, { hero: true, x: 64, y: 92, h: 42, flip: true }],
+        who: '한서윤', face: 'han_seoyun', text: '마흔일곱 번째 다리, 그냥 건너 볼게. 완벽하지 않아도. …너처럼.' },
+      { bg: 'lab', pics: [{ sheet: 'chaian', x: 66, y: 90, h: 46, flip: true }, { sheet: 'npc_toby', x: 34, y: 92, h: 44 }],
+        who: '세라 킴 박사', face: 'chaian', text: '반쪽 조각이라도 시계는 한 칸 움직였어. 벨로크는 마을에서 게시판을 지켜 주겠대. 다음은 쌍달 호수야.' },
     ],
   },
 ]);

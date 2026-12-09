@@ -5,7 +5,7 @@
 //   - 잃어버린 페이지: lore pages found as chapter parts are seen
 // Pure data + state helpers (state lives in D.story, created by chapters.newStoryState).
 
-import { newStoryState } from './chapters.js';
+import { newStoryState, BELLOC_TINT } from './chapters.js';
 
 /** Bodies open from the start. */
 export const BASE_BODIES = ['hero_m', 'hero_f'];
@@ -81,6 +81,16 @@ export const CAMPFIRE_TALKS = Object.freeze([
         { label: '맞아', reply: { who: '로키 R-07', face: 'loki_r07', text: '기록했습니다. 이번에는 뜻까지 함께.' } },
         { label: '정답!', reply: { who: '로키 R-07', face: 'loki_r07', text: '정답. 이 단어, 마음에 듭니다.' } },
       ] }] },
+  { id: 'han1', need: 'r3in', cards: [
+    { who: '한서윤', face: 'han_seoyun', text: '오늘 목표, 딱 맞춰 끝냈네. 100점짜리 하루는 아니어도… 끝낸 하루잖아. 그게 더 어려워.',
+      choices: [
+        { label: '너도 오늘 끝냈어?', reply: { who: '한서윤', face: 'han_seoyun', text: '…다리 난간 하나. 완벽하진 않아. 그래도 끝냈어.' } },
+        { label: '고마워', reply: { who: '한서윤', face: 'han_seoyun', text: '고맙긴. 분석해 보니 네가 잘한 거야. 그게 다야.' } },
+      ] }] },
+  { id: 'wuxia1', need: 'r3mid', cards: [
+    { who: '서단휘', face: 'hero_wuxia', text: '불 앞에 오래 앉아 있었네. 검도 똑같아. 하루 휘두른 건 티가 안 나도, 백 일이면 바람이 달라져.' }] },
+  { id: 'belloc1', need: 'r3end', cards: [
+    { who: '게시판지기 벨로크', face: 'belloc', text: '오늘 할 일, 끝. 확인했다. 완벽했나? 상관없다. 끝냈으니 통과다.' }] },
 ]);
 
 /**
@@ -174,6 +184,64 @@ export const BONDS = Object.freeze({
         who: '로키', face: 'loki_r07', text: '이 이름은 외운 게 아닙니다. 제가 고른 겁니다. 그 차이를, 이제는 압니다.' },
     ] },
   ] },
+  // 3장 요원 (story step 3): 한서윤 3막, 서단휘 1-2막 (3막 「동쪽으로」는 7장 이후에 열린다)
+  han_seoyun: { name: '한서윤', acts: [
+    { title: '끝없는 다리', reward: { title: '다리 위의 동료' }, cards: [
+      { bg: 'rust', pics: [{ sheet: 'han_seoyun', x: 50, y: 92, h: 50 }], who: '', text: '새벽의 녹슨 톱니 도시. 한서윤이 다 지은 다리 난간을 또 뜯어내고 있다.' },
+      { bg: 'rust', pics: [{ sheet: 'han_seoyun', x: 64, y: 92, h: 46, flip: true }, { hero: true, x: 30, y: 92, h: 42 }],
+        who: '한서윤', face: 'han_seoyun', text: '봐, 여기 0.3밀리. 이대로 두면 언젠가 틀어져. 그러니까 처음부터 다시.',
+        choices: [
+          { label: '언젠가는 언제야?', reply: { who: '한서윤', face: 'han_seoyun', text: '…몰라. 계산해 본 적 없어. 그냥 무서워서.' } },
+          { label: '같이 재 보자', reply: { who: '한서윤', face: 'han_seoyun', text: '…좋아. 네가 재면 내가 적을게. 두 번 재면 틀릴 일 없겠지.' } },
+        ] },
+      { bg: 'rust', pics: [{ sheet: 'han_seoyun', x: 50, y: 92, h: 50 }],
+        who: '한서윤', face: 'han_seoyun', text: '사실 다리는 마흔여섯 번 다 건널 수 있었어. 내가 안 건넌 거지. …이건 비밀이야.' },
+    ] },
+    { title: '일단 건너 보기', reward: { keepsake: { name: '0.3밀리 자', icon: 'weapons/staff_iron' } }, cards: [
+      { bg: 'rust', pics: [{ sheet: 'han_seoyun', x: 40, y: 92, h: 46 }, { sheet: 'exam_golem', filter: BELLOC_TINT, x: 70, y: 90, h: 50, flip: true }], who: '', text: '벨로크가 다리 앞을 막아선다. 한서윤의 손에는 줄자가 들려 있다.' },
+      { bg: 'rust', pics: [{ sheet: 'exam_golem', filter: BELLOC_TINT, x: 64, y: 90, h: 54, flip: true }, { sheet: 'han_seoyun', x: 30, y: 92, h: 44 }],
+        who: '게시판지기 벨로크', face: 'belloc', text: '완벽한 다리만 건너게 했던 것은 나다. 그래서 이 도시엔 아무도 건너지 못했다. 미안하다, 꼬마 분석가.' },
+      { bg: 'rust', pics: [{ sheet: 'han_seoyun', x: 64, y: 92, h: 46, flip: true }, { hero: true, x: 30, y: 92, h: 42 }],
+        who: '한서윤', face: 'han_seoyun', text: '{name}, 먼저 건너 줄래? 무너지면… 같이 다시 지으면 되니까.',
+        choices: [
+          { label: '같이 건너자', reply: { who: '한서윤', face: 'han_seoyun', text: '…한 발, 두 발. 안 무너지네. 하나도 안 무너져.' } },
+          { label: '내가 먼저 갈게', reply: { who: '한서윤', face: 'han_seoyun', text: '흔들려도 괜찮구나. 흔들리는 거랑 무너지는 건 다른 거였어.' } },
+        ] },
+      { bg: 'day', pics: [{ sheet: 'han_seoyun', x: 50, y: 92, h: 50 }],
+        who: '한서윤', face: 'han_seoyun', text: '이 자, 이제 필요 없어. 네 방에 둬 줘. 0.3밀리는 그냥 두기로 했어.' },
+    ] },
+    { title: '일단 낸다', reward: { title: '일단 내는 사람', aura: '#ffb35f' }, cards: [
+      { bg: 'lab', pics: [{ sheet: 'han_seoyun', x: 50, y: 92, h: 50 }], who: '', text: '연구소 제출함 앞. 한서윤이 보고서를 들고 한참 서 있다.' },
+      { bg: 'lab', pics: [{ sheet: 'han_seoyun', x: 64, y: 92, h: 46, flip: true }, { hero: true, x: 30, y: 92, h: 42 }],
+        who: '한서윤', face: 'han_seoyun', text: '분석 보고서. 아직 고칠 데가 세 군데 있어. 그래도… 일단 낸다. 고치는 건 내고 나서도 돼.' },
+      { bg: 'day', pics: [{ sheet: 'han_seoyun', x: 40, y: 92, h: 44 }, { hero: true, x: 62, y: 92, h: 42, flip: true }],
+        who: '한서윤', face: 'han_seoyun', text: '박사님이 "다음 판에 고치자"래. 다음 판이 있다는 거, 왜 이제 알았지? …너 덕분이야.' },
+    ] },
+  ] },
+  wuxia: { name: '서단휘', acts: [
+    { title: '지나가는 검객', reward: { title: '부채에 적힌 이름' }, cards: [
+      { bg: 'night', pics: [{ sheet: 'hero_wuxia', x: 50, y: 92, h: 50 }], who: '', text: '모닥불 옆, 서단휘가 부채에 무언가를 적고 있다.' },
+      { bg: 'night', pics: [{ sheet: 'hero_wuxia', x: 64, y: 92, h: 46, flip: true }, { hero: true, x: 30, y: 92, h: 42 }],
+        who: '서단휘', face: 'hero_wuxia', text: '빚진 사람, 빚 준 사람 이름을 적어. 네 이름도 있어. 문 열어 준 빚.',
+        choices: [
+          { label: '그거 내가 받을 쪽 아냐?', reply: { who: '서단휘', face: 'hero_wuxia', text: '…아, 그러네. 고쳐 적을게. 셈은 정확해야지.' } },
+          { label: '어떻게 갚으면 돼?', reply: { who: '서단휘', face: 'hero_wuxia', text: '매일 여기 와. 혼자 휘두르는 검은 금방 무뎌지거든.' } },
+        ] },
+      { bg: 'night', pics: [{ sheet: 'hero_wuxia', x: 50, y: 92, h: 50 }],
+        who: '서단휘', face: 'hero_wuxia', text: '우리 섬에선 하루에 천 번 휘둘러. 재능은 없어도 돼. 천 번은 누구나 할 수 있으니까.' },
+    ] },
+    { title: '부채의 약속', reward: { keepsake: { name: '접힌 부채', icon: 'wing_rare' } }, cards: [
+      { bg: 'day', pics: [{ sheet: 'hero_wuxia', x: 50, y: 92, h: 50 }], who: '', text: '서단휘가 마을 입구에서 동쪽 바다를 보고 있다.' },
+      { bg: 'day', pics: [{ sheet: 'hero_wuxia', x: 64, y: 92, h: 46, flip: true }, { hero: true, x: 30, y: 92, h: 42 }],
+        who: '서단휘', face: 'hero_wuxia', text: '사부님이 시계를 고치러 떠났다가 안 돌아오셨어. 마지막 편지에 이 섬 이름이 있었지.',
+        choices: [
+          { label: '같이 찾아보자', reply: { who: '서단휘', face: 'hero_wuxia', text: '…혼자 찾는다고 했는데. 그 말, 접어 둘게.' } },
+          { label: '무슨 편지였어?', reply: { who: '서단휘', face: 'hero_wuxia', text: '"시계탑의 박사를 찾아라. 그 사람이 열쇠다." …박사라면 한 사람뿐이잖아.' } },
+        ] },
+      { bg: 'day', pics: [{ sheet: 'hero_wuxia', x: 50, y: 92, h: 50 }],
+        who: '서단휘', face: 'hero_wuxia', text: '이 부채, 맡아 줘. 시계가 다시 가면 그때 받으러 올게. 약속의 증표야.' },
+    ] },
+  ] },
 });
 
 /** Marks a bond act as watched (rewards count from then on). Returns true when it was new. */
@@ -224,6 +292,13 @@ export const GUARDIANS = Object.freeze({
     '한 번 본 것을 다시 보는 자는 잊히지 않는다. 벽돌도, 사람도.',
     '세라 킴이라는 이름은 100년 전 명부에도 있다. 같은 글씨로.',
   ] },
+  guard_belloc: { name: '게시판지기 벨로크', title: '오늘 할 일 게시판지기 · 3장의 수호자', sheet: 'exam_golem', filter: BELLOC_TINT, face: 'belloc', need: 'r3end', scale: 0.62, lines: [
+    '오늘 할 일, 몇 개 남았나. 하나라도 끝내면 통과다.',
+    '완벽한 것만 건너게 했던 시절이 있었다. 그때 이 도시는 텅 비었지.',
+    '끝낸 일은 게시판에서 떼어 낸다. 떼어 낼 때 소리가 좋다.',
+    '가면 쓴 자는 반쪽 조각을 들고 호수 쪽으로 갔다. 두 개의 달이 뜨는 곳.',
+    '한서윤이 오늘 다리를 건넜다. 흔들렸지만 무너지지 않았다.',
+  ] },
 });
 
 /** True when a guardian has come back to town. */
@@ -267,6 +342,9 @@ export const LOST_PAGES = Object.freeze([
   { id: 'p4', after: 'r2in', title: '세라의 연구 노트 #2', text: '장치가 완성됐다. 조수가 첫 실험을 자원했다. 결과는 내일 아침에 확인한다. 내일은 분명히 올 테니까.' },
   { id: 'p5', after: 'r2mid', title: '로키의 손상된 기록', text: '…록 7342: 박사님이 울고 있다. 시계탑 소리가 멈췄다. 시각 23시 59분. 기록 끝.' },
   { id: 'p6', after: 'r2end', title: '크로노스의 이름 명부', text: '명부 맨 끝에 지워진 이름이 하나 있다. 남은 글자는 "루"뿐. 누군가 일부러 지운 흔적이다.' },
+  { id: 'p7', after: 'r3in', title: '세라의 연구 노트 #3', text: '조수가 돌아오지 않았다. 장치는 시간을 건너뛴 게 아니라 멈춰 버렸다. 고치려면 일곱 조각이 다시 필요하다.' },
+  { id: 'p8', after: 'r3mid', title: '동쪽 섬의 편지', text: '시계를 고치러 바다를 건넌다. 시계탑의 박사를 찾아라. 그 사람이 열쇠다. — 사부' },
+  { id: 'p9', after: 'r3end', title: '벨로크의 검사 기록', text: '건넌 사람 0명. 돌려보낸 사람 1,204명. 마지막 줄에 다른 글씨로: "흔들리는 다리도 다리다."' },
 ]);
 
 /** Pages found so far. */

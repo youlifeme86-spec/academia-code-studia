@@ -2,7 +2,7 @@
 import { canUnlockNext } from './gear.js';
 
 /** Highest region that exists so far. */
-export const LAST_BUILT_REGION = 2;
+export const LAST_BUILT_REGION = 3;
 
 /** Fresh progress (plain object). */
 export const newProgress = () => ({ unlockedRegion: 1, regionBossDefeated: false, weeklyBossWeek: -1 });
