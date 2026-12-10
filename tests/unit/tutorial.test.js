@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TUTORIAL, newTutorial, guideView, tutorialEvent, restartTutorial } from '../../src/play/js/core/tutorial.js';
+import { TUTORIAL, newTutorial, guideView, tutorialEvent, restartTutorial, currentStep } from '../../src/play/js/core/tutorial.js';
 
 describe('first-entry tutorial', () => {
   it('walks house → each furniture → out → campfire → nest → lab → east road', () => {
@@ -38,5 +38,27 @@ describe('first-entry tutorial', () => {
     expect(guideView(t, 'town')).toMatchObject({ target: 'house', button: '' });
     tutorialEvent(t, { type: 'skip' }); expect(guideView(t, 'house')).toBeNull();
     restartTutorial(t); expect(guideView(t, 'town').target).toBe('house');
+  });
+});
+
+import { markTutorialDone, applyTutorialDone } from '../../src/play/js/core/tutorial.js';
+
+describe('tutorial done mark on this phone (2026-12-10)', () => {
+  it('adds and removes a student once', () => {
+    const a = markTutorialDone([], 'test01');
+    expect(a).toEqual(['test01']);
+    expect(markTutorialDone(a, 'test01')).toEqual(['test01']);
+    expect(markTutorialDone(a, 'test01', false)).toEqual([]);
+  });
+  it('ignores junk from storage', () => {
+    expect(markTutorialDone(null, '')).toEqual(['']);
+    expect(markTutorialDone([1, 'x'], 'y')).toEqual(['x', 'y']);
+  });
+  it('closes an unfinished tutorial only for a marked student', () => {
+    const t = newTutorial();
+    expect(applyTutorialDone(t, ['other'], 'test01')).toBe(false);
+    expect(t.done).toBe(false);
+    expect(applyTutorialDone(t, ['test01'], 'test01')).toBe(true);
+    expect(currentStep(t)).toBeNull();
   });
 });

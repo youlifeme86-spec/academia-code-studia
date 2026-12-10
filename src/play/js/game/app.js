@@ -13,7 +13,12 @@ import { pickSave, makeRecord, summaryOf, mergeExams, STAMP_LABELS } from '../co
 import { CLOTH_SLOTS, closetOf, clothesFor, isUnlocked, worn, clothesBonus, nextUnlock } from '../core/outfits.js';
 import { newProgress, canFightWeekly, onWeeklyBossDefeated, onRegionBossDefeated, tryUnlockNext, regionName, LAST_BUILT_REGION } from '../core/progress.js';
 import { perkName } from '../core/perks.js';
-import { TUTORIAL, newTutorial, guideView, tutorialEvent, restartTutorial, ARRIVE_DIST, GUIDE_NAME } from '../core/tutorial.js';
+import { TUTORIAL, newTutorial, guideView, tutorialEvent, restartTutorial, ARRIVE_DIST, GUIDE_NAME, markTutorialDone, applyTutorialDone } from '../core/tutorial.js';
+
+/** localStorage: students (owner ids) who finished or skipped the tutorial on this phone. */
+const TUT_DONE_KEY = 'academia_tut_done_v1';
+const readTutDone = () => { try { return JSON.parse(localStorage.getItem(TUT_DONE_KEY) || '[]'); } catch { return []; } };
+const writeTutDone = (owner, done) => { try { localStorage.setItem(TUT_DONE_KEY, JSON.stringify(markTutorialDone(readTutDone(), owner, done))); } catch { /* blocked */ } };
 import { MASTER_QUESTS, homeworkQuests, remapStates, applyDecisions, SELF_KINDS, MAX_SELF_PER_DAY, byTimer, completeByTimer, canAddSelf, SELF_HOW, SELF_MINUTES, newSelfQuest, selfProgress, completeSelfByTimer, questGauge, selfNeedsAccept } from '../core/dailyQuests.js';
 import { WEEKLY_BOSS, bossForRegion } from '../core/bosses.js';
 import { CAVE, EXAM_NAMES, newExam, certify, caveView, caveBoss, sumBonus } from '../core/gradeCave.js';
@@ -102,6 +107,7 @@ export class AcademiaApp {
     els.toolsBtn.hidden = !this.showTools;
     // tutorial guide bubble (above the world and the 아지트, below cards)
     this.guideEl = document.createElement('div'); this.guideEl.id = 'guide'; this.guideEl.hidden = true; document.body.appendChild(this.guideEl);
+    window.addEventListener('resize', () => this.#fitGuide());
     this.guideEl.addEventListener('click', (e) => { const a = e.target.closest('[data-g]')?.dataset.g; if (a) this.#tut({ type: a }); });
     // background music: starts on the first tap (iPhone rule), toggled with the ♪ button
     document.addEventListener('pointerdown', () => this.music.unlock(), { capture: true });
@@ -153,6 +159,8 @@ export class AcademiaApp {
     D.story = fixStory(D.story, D.look);   // older saves: add met/bond/fire, keep the look they already picked
     if (!Array.isArray(D.outbox)) D.outbox = [];
     if (ONLINE && this.session) D.owner = this.session.id;
+    if (!D.tut) D.tut = newTutorial();
+    applyTutorialDone(D.tut, readTutDone(), D.owner ?? '');   // finished once on this phone = never shown again
   }
 
   /** Writes the save to this browser (and marks it for the next server sync). */
@@ -208,6 +216,7 @@ export class AcademiaApp {
     if (!ONLINE || !this.session || !/^test/.test(this.session.id)) return;
     await this.sync();
     const f = { ...freshSave(), owner: this.session.id, savedAt: Date.now() };
+    writeTutDone(this.session.id, false);   // a full restart shows the tutorial again
     const r = await api('push', { token: this.session.token, save: JSON.stringify(f), records: [], summary: summaryOf(f) });
     if (!r.ok) { this.toast('서버에 못 보냈어. 인터넷 연결 후 다시 눌러 줘'); return; }
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(f)); } catch { /* blocked */ }
@@ -380,6 +389,7 @@ export class AcademiaApp {
     const wasExplaining = D.tut.phase === 1;
     if (!tutorialEvent(D.tut, e)) return;
     this.save();
+    if (D.tut.done) writeTutDone(D.owner ?? '', true);
     if (e.type === 'skip') this.toast('튜토리얼을 건너뛰었어요. 아지트 [기록]에서 다시 볼 수 있어요');
     else if (D.tut.done) this.toast('튜토리얼 완료! 이제 모닥불에서 공부를 시작해 봐');
     if (wasExplaining && D.inHouse && D.place !== 'fire') this.tab = 0;   // back to the room for the next piece of furniture
@@ -410,7 +420,11 @@ export class AcademiaApp {
     this.guideEl.innerHTML = `<div class="who"><b>${GUIDE_NAME}</b><small>튜토리얼 ${n}/${total}</small></div>
       <p>${esc(view.text)}</p>
       <div class="row">${view.button ? `<button class="primary" data-g="next">${view.button}</button>` : ''}<button class="chip small" data-g="skip">건너뛰기</button></div>`;
+    this.#fitGuide();
   }
+
+  /** Phones upright: the guide is a bottom sheet, so the 아지트 content keeps that much space free under it. */
+  #fitGuide() { if (!this.guideEl.hidden) this.els.house.style.setProperty('--guide-h', `${this.guideEl.offsetHeight}px`); }
 
   #tickTimer() {
     const t = this.data.timer, now = Date.now();
@@ -1603,7 +1617,7 @@ export class AcademiaApp {
     return {
       logout: () => this.logout(),
       testrestart: () => { if (!this.restartSure) { this.restartSure = true; r(); setTimeout(() => { this.restartSure = false; }, 5000); return; } this.restartTestAccount(); },
-      tutagain: () => { restartTutorial(this.data.tut ??= newTutorial()); tutorialEvent(this.data.tut, { type: 'enter' }); this.save(); this.tab = 0; this.guideKey = null; this.renderHouse(); this.toast('튜토리얼을 처음부터 다시 볼게요'); },
+      tutagain: () => { writeTutDone(this.data.owner ?? '', false); restartTutorial(this.data.tut ??= newTutorial()); tutorialEvent(this.data.tut, { type: 'enter' }); this.save(); this.tab = 0; this.guideKey = null; this.renderHouse(); this.toast('튜토리얼을 처음부터 다시 볼게요'); },
       leave: () => {
         if (t.state === 'rest') { t.state = 'idle'; t.restLeft = 0; this.#leaveHouse(); }
         else if (D.place === 'fire' && (t.state === 'running' || t.state === 'paused')) this.#confirmPopup(true);
