@@ -80,3 +80,21 @@ export function restartTutorial(t) { t.step = 0; t.phase = 0; t.done = false; }
 
 /** How close (in tiles) counts as "arrived" at a town target. */
 export const ARRIVE_DIST = 2.2;
+
+/**
+ * Tutorial finished on this phone, per student (user 2026-12-10: once read or skipped, never again, even if an older save
+ * comes back from the server). `list` = owner ids from localStorage ('' = no login). Returns the new list.
+ */
+export function markTutorialDone(list, owner = '', done = true) {
+  const ids = Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+  const has = ids.includes(owner);
+  if (done && !has) return [...ids, owner];
+  if (!done && has) return ids.filter((x) => x !== owner);
+  return ids;
+}
+
+/** Applies the phone's "already finished" mark to a loaded tutorial state; true when it changed. */
+export function applyTutorialDone(t, list, owner = '') {
+  if (!t || t.done || !Array.isArray(list) || !list.includes(owner)) return false;
+  t.done = true; return true;
+}
